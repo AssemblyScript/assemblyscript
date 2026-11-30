@@ -1050,7 +1050,7 @@
    local.get $0
    call $~lib/rt/tlsf/checkUsedBlock
    local.set $0
-   block $__inlined_func$~lib/rt/tlsf/reallocateBlock$53
+   block $__inlined_func$~lib/rt/tlsf/reallocateBlock$52
     i32.const 32
     call $~lib/rt/tlsf/prepareSize
     local.tee $5
@@ -1066,7 +1066,7 @@
      local.get $0
      local.get $5
      call $~lib/rt/tlsf/prepareBlock
-     br $__inlined_func$~lib/rt/tlsf/reallocateBlock$53
+     br $__inlined_func$~lib/rt/tlsf/reallocateBlock$52
     end
     local.get $0
     i32.const 4
@@ -1107,7 +1107,7 @@
       local.get $0
       local.get $5
       call $~lib/rt/tlsf/prepareBlock
-      br $__inlined_func$~lib/rt/tlsf/reallocateBlock$53
+      br $__inlined_func$~lib/rt/tlsf/reallocateBlock$52
      end
     end
     local.get $3

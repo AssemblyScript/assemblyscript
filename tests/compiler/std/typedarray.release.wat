@@ -694,7 +694,7 @@
   global.get $~lib/rt/itcms/threshold
   i32.ge_u
   if
-   block $__inlined_func$~lib/rt/itcms/interrupt$68
+   block $__inlined_func$~lib/rt/itcms/interrupt$67
     i32.const 2048
     local.set $2
     loop $do-loop|0
@@ -711,7 +711,7 @@
       i32.const 1024
       i32.add
       global.set $~lib/rt/itcms/threshold
-      br $__inlined_func$~lib/rt/itcms/interrupt$68
+      br $__inlined_func$~lib/rt/itcms/interrupt$67
      end
      local.get $2
      i32.const 0
@@ -2278,7 +2278,7 @@
      end
     end
    end
-   block $__inlined_func$~lib/util/string/compareImpl$714
+   block $__inlined_func$~lib/util/string/compareImpl$713
     loop $while-continue|1
      local.get $0
      local.tee $3
@@ -2298,7 +2298,7 @@
       local.get $4
       local.get $5
       i32.ne
-      br_if $__inlined_func$~lib/util/string/compareImpl$714
+      br_if $__inlined_func$~lib/util/string/compareImpl$713
       local.get $2
       i32.const 2
       i32.add
@@ -8268,7 +8268,7 @@
   i32.lt_s
   select
   local.set $0
-  block $__inlined_func$~lib/util/bytes/FILL<u32>$202
+  block $__inlined_func$~lib/util/bytes/FILL<u32>$201
    local.get $1
    i32.eqz
    local.get $1
@@ -8293,7 +8293,7 @@
      i32.shl
      memory.fill
     end
-    br $__inlined_func$~lib/util/bytes/FILL<u32>$202
+    br $__inlined_func$~lib/util/bytes/FILL<u32>$201
    end
    loop $for-loop|0
     local.get $0
@@ -10974,7 +10974,7 @@
    global.get $~lib/memory/__stack_pointer
    i64.const 0
    i64.store
-   block $__inlined_func$~lib/util/string/joinIntegerArray<u8>$1419
+   block $__inlined_func$~lib/util/string/joinIntegerArray<u8>$1418
     local.get $0
     i32.const 1
     i32.sub
@@ -10988,7 +10988,7 @@
      global.set $~lib/memory/__stack_pointer
      i32.const 7776
      local.set $0
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u8>$1419
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u8>$1418
     end
     local.get $6
     i32.eqz
@@ -11001,7 +11001,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u8>$1419
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u8>$1418
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 9584
@@ -11094,7 +11094,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u8>$1419
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u8>$1418
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 8
@@ -12620,7 +12620,7 @@
    local.get $1
    global.set $~lib/rt/itcms/iter
   end
-  block $__inlined_func$~lib/rt/itcms/Object#unlink$1413
+  block $__inlined_func$~lib/rt/itcms/Object#unlink$1412
    local.get $0
    i32.load offset=4
    i32.const -4
@@ -12644,7 +12644,7 @@
      call $~lib/builtins/abort
      unreachable
     end
-    br $__inlined_func$~lib/rt/itcms/Object#unlink$1413
+    br $__inlined_func$~lib/rt/itcms/Object#unlink$1412
    end
    local.get $0
    i32.load offset=8
@@ -18301,7 +18301,7 @@
    global.get $~lib/memory/__stack_pointer
    i64.const 0
    i64.store
-   block $__inlined_func$~lib/util/string/joinIntegerArray<u32>$1423
+   block $__inlined_func$~lib/util/string/joinIntegerArray<u32>$1422
     local.get $0
     i32.const 1
     i32.sub
@@ -18315,7 +18315,7 @@
      global.set $~lib/memory/__stack_pointer
      i32.const 7776
      local.set $0
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u32>$1423
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u32>$1422
     end
     local.get $6
     i32.eqz
@@ -18328,7 +18328,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u32>$1423
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u32>$1422
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 9584
@@ -18425,7 +18425,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u32>$1423
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u32>$1422
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 8
@@ -19024,7 +19024,7 @@
    global.get $~lib/memory/__stack_pointer
    i64.const 0
    i64.store
-   block $__inlined_func$~lib/util/string/joinIntegerArray<u16>$1421
+   block $__inlined_func$~lib/util/string/joinIntegerArray<u16>$1420
     local.get $0
     i32.const 1
     i32.sub
@@ -19038,7 +19038,7 @@
      global.set $~lib/memory/__stack_pointer
      i32.const 7776
      local.set $0
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u16>$1421
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u16>$1420
     end
     local.get $6
     i32.eqz
@@ -19051,7 +19051,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u16>$1421
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u16>$1420
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 9584
@@ -19148,7 +19148,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<u16>$1421
+     br $__inlined_func$~lib/util/string/joinIntegerArray<u16>$1420
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 8
@@ -19994,7 +19994,7 @@
    global.get $~lib/memory/__stack_pointer
    i64.const 0
    i64.store
-   block $__inlined_func$~lib/util/string/joinIntegerArray<i8>$1418
+   block $__inlined_func$~lib/util/string/joinIntegerArray<i8>$1417
     local.get $0
     i32.const 1
     i32.sub
@@ -20008,7 +20008,7 @@
      global.set $~lib/memory/__stack_pointer
      i32.const 7776
      local.set $0
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i8>$1418
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i8>$1417
     end
     local.get $6
     i32.eqz
@@ -20021,7 +20021,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i8>$1418
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i8>$1417
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 9584
@@ -20114,7 +20114,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i8>$1418
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i8>$1417
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 8
@@ -22313,7 +22313,7 @@
    global.get $~lib/memory/__stack_pointer
    i64.const 0
    i64.store
-   block $__inlined_func$~lib/util/string/joinIntegerArray<i32>$1422
+   block $__inlined_func$~lib/util/string/joinIntegerArray<i32>$1421
     local.get $0
     i32.const 1
     i32.sub
@@ -22327,7 +22327,7 @@
      global.set $~lib/memory/__stack_pointer
      i32.const 7776
      local.set $0
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i32>$1422
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i32>$1421
     end
     local.get $6
     i32.eqz
@@ -22340,7 +22340,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i32>$1422
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i32>$1421
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 9584
@@ -22437,7 +22437,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i32>$1422
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i32>$1421
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 8
@@ -23491,7 +23491,7 @@
    global.get $~lib/memory/__stack_pointer
    i64.const 0
    i64.store
-   block $__inlined_func$~lib/util/string/joinIntegerArray<i16>$1420
+   block $__inlined_func$~lib/util/string/joinIntegerArray<i16>$1419
     local.get $0
     i32.const 1
     i32.sub
@@ -23505,7 +23505,7 @@
      global.set $~lib/memory/__stack_pointer
      i32.const 7776
      local.set $0
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i16>$1420
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i16>$1419
     end
     local.get $6
     i32.eqz
@@ -23518,7 +23518,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i16>$1420
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i16>$1419
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 9584
@@ -23615,7 +23615,7 @@
      i32.const 8
      i32.add
      global.set $~lib/memory/__stack_pointer
-     br $__inlined_func$~lib/util/string/joinIntegerArray<i16>$1420
+     br $__inlined_func$~lib/util/string/joinIntegerArray<i16>$1419
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 8
@@ -26452,7 +26452,7 @@
      global.get $~lib/memory/__stack_pointer
      i32.const 0
      i32.store
-     block $__inlined_func$~lib/util/number/utoa64$749
+     block $__inlined_func$~lib/util/number/utoa64$748
       local.get $3
       i64.eqz
       if
@@ -26462,7 +26462,7 @@
        global.set $~lib/memory/__stack_pointer
        i32.const 8000
        local.set $1
-       br $__inlined_func$~lib/util/number/utoa64$749
+       br $__inlined_func$~lib/util/number/utoa64$748
       end
       local.get $3
       i64.const 4294967295

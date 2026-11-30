@@ -190,7 +190,7 @@
   global.get $~lib/rt/itcms/threshold
   i32.ge_u
   if
-   block $__inlined_func$~lib/rt/itcms/interrupt$69
+   block $__inlined_func$~lib/rt/itcms/interrupt$68
     i32.const 2048
     local.set $2
     loop $do-loop|0
@@ -207,7 +207,7 @@
       i32.const 1024
       i32.add
       global.set $~lib/rt/itcms/threshold
-      br $__inlined_func$~lib/rt/itcms/interrupt$69
+      br $__inlined_func$~lib/rt/itcms/interrupt$68
      end
      local.get $2
      i32.const 0
@@ -469,7 +469,7 @@
      end
     end
    end
-   block $__inlined_func$~lib/util/string/compareImpl$106
+   block $__inlined_func$~lib/util/string/compareImpl$105
     loop $while-continue|1
      local.get $0
      local.tee $3
@@ -489,7 +489,7 @@
       local.get $4
       local.get $5
       i32.ne
-      br_if $__inlined_func$~lib/util/string/compareImpl$106
+      br_if $__inlined_func$~lib/util/string/compareImpl$105
       local.get $2
       i32.const 2
       i32.add
@@ -1218,7 +1218,7 @@
    global.get $~lib/memory/__stack_pointer
    local.get $0
    i32.store
-   block $__inlined_func$~lib/staticarray/StaticArray<~lib/string/String>#indexOf$275
+   block $__inlined_func$~lib/staticarray/StaticArray<~lib/string/String>#indexOf$274
     local.get $0
     i32.const 20
     i32.sub
@@ -1238,7 +1238,7 @@
      global.set $~lib/memory/__stack_pointer
      i32.const -1
      local.set $2
-     br $__inlined_func$~lib/staticarray/StaticArray<~lib/string/String>#indexOf$275
+     br $__inlined_func$~lib/staticarray/StaticArray<~lib/string/String>#indexOf$274
     end
     local.get $2
     i32.const 0
@@ -1280,7 +1280,7 @@
        i32.const 8
        i32.add
        global.set $~lib/memory/__stack_pointer
-       br $__inlined_func$~lib/staticarray/StaticArray<~lib/string/String>#indexOf$275
+       br $__inlined_func$~lib/staticarray/StaticArray<~lib/string/String>#indexOf$274
       end
       local.get $2
       i32.const 1
@@ -2482,7 +2482,7 @@
    local.get $1
    global.set $~lib/rt/itcms/iter
   end
-  block $__inlined_func$~lib/rt/itcms/Object#unlink$268
+  block $__inlined_func$~lib/rt/itcms/Object#unlink$267
    local.get $0
    i32.load offset=4
    i32.const -4
@@ -2506,7 +2506,7 @@
      call $~lib/builtins/abort
      unreachable
     end
-    br $__inlined_func$~lib/rt/itcms/Object#unlink$268
+    br $__inlined_func$~lib/rt/itcms/Object#unlink$267
    end
    local.get $0
    i32.load offset=8
@@ -4893,7 +4893,7 @@
        global.get $~lib/memory/__stack_pointer
        local.get $10
        i32.store
-       block $__inlined_func$~lib/rt/itcms/__renew$225
+       block $__inlined_func$~lib/rt/itcms/__renew$224
         i32.const 1073741820
         local.get $1
         i32.const 1
@@ -4936,7 +4936,7 @@
          i32.store offset=16
          local.get $1
          local.set $2
-         br $__inlined_func$~lib/rt/itcms/__renew$225
+         br $__inlined_func$~lib/rt/itcms/__renew$224
         end
         local.get $4
         local.get $3
@@ -6435,7 +6435,7 @@
    global.get $~lib/memory/__stack_pointer
    local.get $0
    i32.store
-   block $__inlined_func$~lib/staticarray/StaticArray<f64>#includes$277 (result i32)
+   block $__inlined_func$~lib/staticarray/StaticArray<f64>#includes$276 (result i32)
     local.get $0
     i32.const 20
     i32.sub
@@ -6450,7 +6450,7 @@
      i32.add
      global.set $~lib/memory/__stack_pointer
      i32.const 0
-     br $__inlined_func$~lib/staticarray/StaticArray<f64>#includes$277
+     br $__inlined_func$~lib/staticarray/StaticArray<f64>#includes$276
     end
     loop $while-continue|0
      local.get $1
@@ -6472,7 +6472,7 @@
        i32.add
        global.set $~lib/memory/__stack_pointer
        i32.const 1
-       br $__inlined_func$~lib/staticarray/StaticArray<f64>#includes$277
+       br $__inlined_func$~lib/staticarray/StaticArray<f64>#includes$276
       end
       local.get $2
       i32.const 1
@@ -6522,7 +6522,7 @@
    global.get $~lib/memory/__stack_pointer
    local.get $0
    i32.store
-   block $__inlined_func$~lib/staticarray/StaticArray<f32>#includes$278 (result i32)
+   block $__inlined_func$~lib/staticarray/StaticArray<f32>#includes$277 (result i32)
     local.get $0
     i32.const 20
     i32.sub
@@ -6537,7 +6537,7 @@
      i32.add
      global.set $~lib/memory/__stack_pointer
      i32.const 0
-     br $__inlined_func$~lib/staticarray/StaticArray<f32>#includes$278
+     br $__inlined_func$~lib/staticarray/StaticArray<f32>#includes$277
     end
     loop $while-continue|030
      local.get $1
@@ -6559,7 +6559,7 @@
        i32.add
        global.set $~lib/memory/__stack_pointer
        i32.const 1
-       br $__inlined_func$~lib/staticarray/StaticArray<f32>#includes$278
+       br $__inlined_func$~lib/staticarray/StaticArray<f32>#includes$277
       end
       local.get $2
       i32.const 1
