@@ -63,7 +63,7 @@
   global.get $~lib/rt/itcms/threshold
   i32.ge_u
   if
-   block $__inlined_func$~lib/rt/itcms/interrupt$69
+   block $__inlined_func$~lib/rt/itcms/interrupt$68
     i32.const 2048
     local.set $2
     loop $do-loop|0
@@ -80,7 +80,7 @@
       i32.const 1024
       i32.add
       global.set $~lib/rt/itcms/threshold
-      br $__inlined_func$~lib/rt/itcms/interrupt$69
+      br $__inlined_func$~lib/rt/itcms/interrupt$68
      end
      local.get $2
      i32.const 0
@@ -435,7 +435,7 @@
     local.get $0
     global.set $~lib/rt/itcms/iter
    end
-   block $__inlined_func$~lib/rt/itcms/Object#unlink$174
+   block $__inlined_func$~lib/rt/itcms/Object#unlink$173
     local.get $1
     i32.load offset=4
     i32.const -4
@@ -459,7 +459,7 @@
       call $~lib/builtins/abort
       unreachable
      end
-     br $__inlined_func$~lib/rt/itcms/Object#unlink$174
+     br $__inlined_func$~lib/rt/itcms/Object#unlink$173
     end
     local.get $1
     i32.load offset=8
@@ -2345,7 +2345,7 @@
    global.get $class-implements/h
    local.tee $0
    i32.store
-   block $__inlined_func$class-implements/I#foo@override$167 (result i32)
+   block $__inlined_func$class-implements/I#foo@override$166 (result i32)
     block $case3
      block $case2
       block $case1
@@ -2362,13 +2362,13 @@
         unreachable
        end
        i32.const 4
-       br $__inlined_func$class-implements/I#foo@override$167
+       br $__inlined_func$class-implements/I#foo@override$166
       end
       i32.const 1
-      br $__inlined_func$class-implements/I#foo@override$167
+      br $__inlined_func$class-implements/I#foo@override$166
      end
      i32.const 2
-     br $__inlined_func$class-implements/I#foo@override$167
+     br $__inlined_func$class-implements/I#foo@override$166
     end
     i32.const 3
    end
@@ -2414,7 +2414,7 @@
    global.get $~lib/memory/__stack_pointer
    local.get $0
    i32.store
-   block $__inlined_func$class-implements/J#foo@override$169 (result i32)
+   block $__inlined_func$class-implements/J#foo@override$168 (result i32)
     block $case315
      block $case216
       block $case117
@@ -2433,10 +2433,10 @@
        unreachable
       end
       i32.const 4
-      br $__inlined_func$class-implements/J#foo@override$169
+      br $__inlined_func$class-implements/J#foo@override$168
      end
      i32.const 3
-     br $__inlined_func$class-implements/J#foo@override$169
+     br $__inlined_func$class-implements/J#foo@override$168
     end
     i32.const 1
    end

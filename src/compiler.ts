@@ -428,6 +428,45 @@ export const runtimeFunctions = [ "__new", "__pin", "__unpin", "__collect" ];
 /** Globals to export if `--exportRuntime` is set. */
 export const runtimeGlobals = [ "__rtti_base" ];
 
+class CompoundAssignmentCacheContext {
+  constructor(
+    public target: Element,
+    public leftExpr: ExpressionRef,
+    public leftType: Type,
+    public assignmentAccessContext: AssignmentAccessContext,
+    public setupPrefixExprs: ExpressionRef[]
+  ) {}
+}
+
+class AssignmentAccessContext {
+  constructor(
+    public thisExpression: Expression | null,
+    public indexExpression: Expression | null,
+    public thisExpr: ExpressionRef = 0,
+    public indexExpr: ExpressionRef = 0
+  ) {}
+
+  resolveThisExpr(compiler: Compiler, targetType: Type): ExpressionRef {
+    if (this.thisExpr) {
+      compiler.currentType = targetType;
+      return this.thisExpr;
+    }
+    return compiler.compileExpression(
+      assert(this.thisExpression),
+      targetType,
+      Constraints.ConvImplicit | Constraints.IsThis
+    );
+  }
+
+  resolveIndexExpr(compiler: Compiler, targetType: Type): ExpressionRef {
+    if (this.indexExpr) {
+      compiler.currentType = targetType;
+      return this.indexExpr;
+    }
+    return compiler.compileExpression(assert(this.indexExpression), targetType, Constraints.ConvImplicit);
+  }
+}
+
 /** Compiler interface. */
 export class Compiler extends DiagnosticEmitter {
 
@@ -4089,8 +4128,35 @@ export class Compiler extends DiagnosticEmitter {
 
     let expr: ExpressionRef;
     let compound = false;
+    let compoundAssignmentCacheContext: CompoundAssignmentCacheContext | null = null;
 
     let operator = expression.operator;
+    let leftContextualType = contextualType;
+    switch (operator) {
+      case Token.LessThan_LessThan_Equals:
+      case Token.GreaterThan_GreaterThan_Equals:
+      case Token.GreaterThan_GreaterThan_GreaterThan_Equals:
+      case Token.Ampersand_Equals:
+      case Token.Bar_Equals:
+      case Token.Caret_Equals:
+        leftContextualType = contextualType.intType;
+        // falls through
+      case Token.Plus_Equals:
+      case Token.Minus_Equals:
+      case Token.Asterisk_Equals:
+      case Token.Asterisk_Asterisk_Equals:
+      case Token.Slash_Equals:
+      case Token.Percent_Equals:
+        compound = true;
+        break;
+    }
+    if (compound) {
+      let cacheTarget = this.getCompoundAssignmentSideEffectCacheTarget(left);
+      if (cacheTarget && this.needsCompoundAssignmentSideEffectCache(cacheTarget)) {
+        compoundAssignmentCacheContext = this.prepareCompoundAssignmentCache(left, leftContextualType);
+        if (!compoundAssignmentCacheContext) return module.unreachable();
+      }
+    }
     switch (operator) {
       case Token.LessThan:
       case Token.GreaterThan:
@@ -4107,9 +4173,11 @@ export class Compiler extends DiagnosticEmitter {
       case Token.Equals: {
         return this.compileAssignment(left, right, contextualType);
       }
-      case Token.Plus_Equals: compound = true;
+      case Token.Plus_Equals:
       case Token.Plus: {
-        leftExpr = this.compileExpression(left, contextualType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4151,9 +4219,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeAdd(leftExpr, rightExpr, commonType);
         break;
       }
-      case Token.Minus_Equals: compound = true;
+      case Token.Minus_Equals:
       case Token.Minus: {
-        leftExpr = this.compileExpression(left, contextualType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4196,9 +4266,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeSub(leftExpr, rightExpr, commonType);
         break;
       }
-      case Token.Asterisk_Equals: compound = true;
+      case Token.Asterisk_Equals:
       case Token.Asterisk: {
-        leftExpr = this.compileExpression(left, contextualType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4241,9 +4313,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeMul(leftExpr, rightExpr, commonType);
         break;
       }
-      case Token.Asterisk_Asterisk_Equals: compound = true;
+      case Token.Asterisk_Asterisk_Equals:
       case Token.Asterisk_Asterisk: {
-        leftExpr = this.compileExpression(left, contextualType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4286,9 +4360,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makePow(leftExpr, rightExpr, commonType, expression);
         break;
       }
-      case Token.Slash_Equals: compound = true;
+      case Token.Slash_Equals:
       case Token.Slash: {
-        leftExpr = this.compileExpression(left, contextualType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4331,9 +4407,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeDiv(leftExpr, rightExpr, commonType);
         break;
       }
-      case Token.Percent_Equals: compound = true;
+      case Token.Percent_Equals:
       case Token.Percent: {
-        leftExpr = this.compileExpression(left, contextualType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4376,9 +4454,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeRem(leftExpr, rightExpr, commonType, expression);
         break;
       }
-      case Token.LessThan_LessThan_Equals: compound = true;
+      case Token.LessThan_LessThan_Equals:
       case Token.LessThan_LessThan: {
-        leftExpr = this.compileExpression(left, contextualType.intType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType.intType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4403,9 +4483,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeShl(leftExpr, rightExpr, rightType);
         break;
       }
-      case Token.GreaterThan_GreaterThan_Equals: compound = true;
+      case Token.GreaterThan_GreaterThan_Equals:
       case Token.GreaterThan_GreaterThan: {
-        leftExpr = this.compileExpression(left, contextualType.intType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType.intType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4431,9 +4513,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeShr(leftExpr, rightExpr, rightType);
         break;
       }
-      case Token.GreaterThan_GreaterThan_GreaterThan_Equals: compound = true;
+      case Token.GreaterThan_GreaterThan_GreaterThan_Equals:
       case Token.GreaterThan_GreaterThan_GreaterThan: {
-        leftExpr = this.compileExpression(left, contextualType.intType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType.intType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4458,9 +4542,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeShru(leftExpr, rightExpr, rightType);
         break;
       }
-      case Token.Ampersand_Equals: compound = true;
+      case Token.Ampersand_Equals:
       case Token.Ampersand: {
-        leftExpr = this.compileExpression(left, contextualType.intType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType.intType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4503,9 +4589,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeAnd(leftExpr, rightExpr, commonType);
         break;
       }
-      case Token.Bar_Equals: compound = true;
+      case Token.Bar_Equals:
       case Token.Bar: {
-        leftExpr = this.compileExpression(left, contextualType.intType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType.intType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4548,9 +4636,11 @@ export class Compiler extends DiagnosticEmitter {
         expr = this.makeOr(leftExpr, rightExpr, commonType);
         break;
       }
-      case Token.Caret_Equals: compound = true;
+      case Token.Caret_Equals:
       case Token.Caret: {
-        leftExpr = this.compileExpression(left, contextualType.intType);
+        leftExpr = compoundAssignmentCacheContext
+          ? compoundAssignmentCacheContext.leftExpr
+          : this.compileExpression(left, contextualType.intType);
         leftType = this.currentType;
 
         // check operator overload
@@ -4798,8 +4888,13 @@ export class Compiler extends DiagnosticEmitter {
     }
     if (!compound) return expr;
     let resolver = this.resolver;
-    let target = resolver.lookupExpression(left, this.currentFlow);
+    let target = compoundAssignmentCacheContext
+      ? compoundAssignmentCacheContext.target
+      : resolver.lookupExpression(left, this.currentFlow);
     if (!target) return module.unreachable();
+    let assignmentAccessContext = compoundAssignmentCacheContext
+      ? compoundAssignmentCacheContext.assignmentAccessContext
+      : new AssignmentAccessContext(resolver.currentThisExpression, resolver.currentElementExpression);
     let targetType = resolver.getTypeOfElement(target);
     if (!targetType) targetType = Type.void;
     if (!this.currentType.isStrictlyAssignableTo(targetType)) {
@@ -4809,15 +4904,252 @@ export class Compiler extends DiagnosticEmitter {
       );
       return module.unreachable();
     }
-    return this.makeAssignment(
+    let assignmentExpr = this.makeAssignment(
       target,
       expr,
       this.currentType,
       right,
-      resolver.currentThisExpression,
-      resolver.currentElementExpression,
+      assignmentAccessContext,
       contextualType != Type.void
     );
+    return compoundAssignmentCacheContext
+      ? this.prependSetupPrefixExpressions(compoundAssignmentCacheContext.setupPrefixExprs, assignmentExpr)
+      : assignmentExpr;
+  }
+
+  private prepareCompoundAssignmentCache(
+    expression: Expression,
+    contextualType: Type
+  ): CompoundAssignmentCacheContext | null {
+    let module = this.module;
+    let flow = this.currentFlow;
+    let resolver = this.resolver;
+    let cacheTarget = assert(this.getCompoundAssignmentSideEffectCacheTarget(expression));
+    let setupPrefixExprs = new Array<ExpressionRef>();
+    let assertions = new Array<AssertionExpression>();
+    while (expression != cacheTarget) {
+      switch (expression.kind) {
+        case NodeKind.Parenthesized:
+          expression = (<ParenthesizedExpression>expression).expression;
+          break;
+        case NodeKind.Assertion:
+          assertions.push(<AssertionExpression>expression);
+          expression = (<AssertionExpression>expression).expression;
+          break;
+        case NodeKind.Comma: {
+          let expressions = (<CommaExpression>expression).expressions;
+          let last = expressions.length - 1;
+          for (let i = 0; i < last; ++i) {
+            setupPrefixExprs.push(this.compileExpression(
+              expressions[i], Type.void, Constraints.ConvImplicit | Constraints.WillDrop
+            ));
+          }
+          expression = expressions[last];
+          break;
+        }
+        default: assert(false);
+      }
+    }
+    this.maybeCompileEnclosingSource(cacheTarget);
+    let target = resolver.lookupExpression(cacheTarget, flow, contextualType);
+    if (!target) return null;
+    let thisExpression = resolver.currentThisExpression;
+    let indexExpression = resolver.currentElementExpression;
+    let getterInstance: Function;
+    switch (target.kind) {
+      case ElementKind.PropertyPrototype: {
+        let propertyInstance = resolver.resolveProperty(<PropertyPrototype>target);
+        if (!propertyInstance) return null;
+        target = propertyInstance;
+        // falls through
+      }
+      case ElementKind.Property: {
+        let getter = (<Property>target).getterInstance;
+        if (!getter) return null;
+        getterInstance = getter;
+        break;
+      }
+      case ElementKind.IndexSignature: {
+        let classInstance = <Class>(<IndexSignature>target).parent;
+        let getter = classInstance.lookupOverload(
+          OperatorKind.IndexedGet,
+          flow.is(FlowFlags.UncheckedContext)
+        );
+        if (!getter) {
+          this.error(
+            DiagnosticCode.Index_signature_is_missing_in_type_0,
+            cacheTarget.range, classInstance.internalName
+          );
+          return null;
+        }
+        getterInstance = getter;
+        break;
+      }
+      default: {
+        this.error(
+          DiagnosticCode.The_target_of_an_assignment_must_be_a_variable_or_a_property_access,
+          cacheTarget.range
+        );
+        return null;
+      }
+    }
+
+    let thisArg: ExpressionRef = 0;
+    let assignmentThisExpr: ExpressionRef = 0;
+    let indexArg: ExpressionRef = 0;
+    let assignmentIndexExpr: ExpressionRef = 0;
+    if (getterInstance.is(CommonFlags.Instance)) {
+      let thisType = assert(getterInstance.signature.thisType);
+      let receiverExpr = this.compileExpression(
+        assert(thisExpression),
+        thisType,
+        Constraints.ConvImplicit | Constraints.IsThis
+      );
+      let receiverTemp = flow.getTempLocal(thisType);
+      flow.setLocalFlag(receiverTemp.index, LocalFlags.Initialized);
+      setupPrefixExprs.push(module.local_set(receiverTemp.index, receiverExpr, thisType.isManaged));
+      thisArg = module.local_get(receiverTemp.index, thisType.toRef());
+      assignmentThisExpr = module.local_get(receiverTemp.index, thisType.toRef());
+    }
+    if (target.kind == ElementKind.IndexSignature) {
+      let indexType = getterInstance.signature.parameterTypes[0];
+      let indexExpr = this.compileExpression(assert(indexExpression), indexType, Constraints.ConvImplicit);
+      let indexTemp = flow.getTempLocal(indexType);
+      flow.setLocalFlag(indexTemp.index, LocalFlags.Initialized);
+      setupPrefixExprs.push(module.local_set(indexTemp.index, indexExpr, indexType.isManaged));
+      indexArg = module.local_get(indexTemp.index, indexType.toRef());
+      assignmentIndexExpr = module.local_get(indexTemp.index, indexType.toRef());
+    }
+
+    let leftExpr = target.kind == ElementKind.IndexSignature
+      ? this.makeCallDirect(getterInstance, [ thisArg, indexArg ], cacheTarget)
+      : this.compileCallDirect(getterInstance, [], cacheTarget, thisArg);
+    for (let i = assertions.length - 1; i >= 0; --i) {
+      let assertion = assertions[i];
+      leftExpr = this.compileAssertionExpression(
+        Node.createAssertionExpression(
+          AssertionKind.NonNull,
+          Node.createCompiledExpression(leftExpr, this.currentType, assertion.expression.range),
+          null,
+          assertion.range
+        ),
+        contextualType,
+        Constraints.None
+      );
+    }
+    let leftType = this.currentType;
+    let assignmentAccessContext = new AssignmentAccessContext(
+      thisExpression,
+      indexExpression,
+      assignmentThisExpr,
+      assignmentIndexExpr
+    );
+    return new CompoundAssignmentCacheContext(
+      target, leftExpr, leftType, assignmentAccessContext, setupPrefixExprs
+    );
+  }
+
+  private prependSetupPrefixExpressions(
+    setupPrefixExprs: ExpressionRef[],
+    expr: ExpressionRef
+  ): ExpressionRef {
+    setupPrefixExprs.push(expr);
+    return this.module.block(null, setupPrefixExprs, this.currentType.toRef());
+  }
+
+  private needsCompoundAssignmentSideEffectCache(target: Expression): bool {
+    if (target.kind == NodeKind.PropertyAccess) {
+      return this.expressionHasSideEffects((<PropertyAccessExpression>target).expression);
+    }
+    let access = <ElementAccessExpression>target;
+    return this.expressionHasSideEffects(access.expression)
+        || this.expressionHasSideEffects(access.elementExpression);
+  }
+
+  private getCompoundAssignmentSideEffectCacheTarget(target: Expression): Expression | null {
+    while (target.kind == NodeKind.Parenthesized) {
+      target = (<ParenthesizedExpression>target).expression;
+    }
+    switch (target.kind) {
+      case NodeKind.PropertyAccess:
+      case NodeKind.ElementAccess:
+        return target;
+      case NodeKind.Assertion: {
+        let assertion = <AssertionExpression>target;
+        return assertion.assertionKind == AssertionKind.NonNull
+          ? this.getCompoundAssignmentSideEffectCacheTarget(assertion.expression)
+          : null;
+      }
+      case NodeKind.Comma: {
+        let expressions = (<CommaExpression>target).expressions;
+        return this.getCompoundAssignmentSideEffectCacheTarget(expressions[expressions.length - 1]);
+      }
+      default:
+        return null;
+    }
+  }
+
+  /** Detects effects that must not be duplicated when loading and storing an assignment target. */
+  private expressionHasSideEffects(expression: Expression): bool {
+    switch (expression.kind) {
+      case NodeKind.Call:
+      case NodeKind.New:
+      case NodeKind.UnaryPostfix:
+        return true;
+      case NodeKind.UnaryPrefix: {
+        let unary = <UnaryPrefixExpression>expression;
+        return unary.operator == Token.Plus_Plus
+            || unary.operator == Token.Minus_Minus
+            || this.expressionHasSideEffects(unary.operand);
+      }
+      case NodeKind.Parenthesized:
+        return this.expressionHasSideEffects((<ParenthesizedExpression>expression).expression);
+      case NodeKind.Assertion:
+        return this.expressionHasSideEffects((<AssertionExpression>expression).expression);
+      case NodeKind.PropertyAccess:
+        return this.expressionHasSideEffects((<PropertyAccessExpression>expression).expression);
+      case NodeKind.ElementAccess: {
+        let access = <ElementAccessExpression>expression;
+        return this.expressionHasSideEffects(access.expression)
+            || this.expressionHasSideEffects(access.elementExpression);
+      }
+      case NodeKind.Comma: {
+        let expressions = (<CommaExpression>expression).expressions;
+        for (let i = 0, k = expressions.length; i < k; ++i) {
+          if (this.expressionHasSideEffects(unchecked(expressions[i]))) return true;
+        }
+        return false;
+      }
+      case NodeKind.Ternary: {
+        let ternary = <TernaryExpression>expression;
+        return this.expressionHasSideEffects(ternary.condition)
+            || this.expressionHasSideEffects(ternary.ifThen)
+            || this.expressionHasSideEffects(ternary.ifElse);
+      }
+      case NodeKind.Binary: {
+        let binary = <BinaryExpression>expression;
+        switch (binary.operator) {
+          case Token.Equals:
+          case Token.Plus_Equals:
+          case Token.Minus_Equals:
+          case Token.Asterisk_Equals:
+          case Token.Asterisk_Asterisk_Equals:
+          case Token.Slash_Equals:
+          case Token.Percent_Equals:
+          case Token.LessThan_LessThan_Equals:
+          case Token.GreaterThan_GreaterThan_Equals:
+          case Token.GreaterThan_GreaterThan_GreaterThan_Equals:
+          case Token.Ampersand_Equals:
+          case Token.Bar_Equals:
+          case Token.Caret_Equals:
+            return true;
+          default:
+            return this.expressionHasSideEffects(binary.left) || this.expressionHasSideEffects(binary.right);
+        }
+      }
+      default:
+        return false;
+    }
   }
 
   makeLt(leftExpr: ExpressionRef, rightExpr: ExpressionRef, type: Type): ExpressionRef {
@@ -5812,8 +6144,7 @@ export class Compiler extends DiagnosticEmitter {
       this.convertExpression(valueExpr, valueType, targetType, false, valueExpression),
       targetType,
       valueExpression,
-      thisExpression,
-      elementExpression,
+      new AssignmentAccessContext(thisExpression, elementExpression),
       contextualType != Type.void
     );
   }
@@ -5828,10 +6159,8 @@ export class Compiler extends DiagnosticEmitter {
     valueType: Type,
     /** Expression reference. Has already been compiled to `valueExpr`. */
     valueExpression: Expression,
-    /** `this` expression reference if a field or property set. */
-    thisExpression: Expression | null,
-    /** Index expression reference if an indexed set. */
-    indexExpression: Expression | null,
+    /** Receiver and index expressions, optionally cached for a read-modify-write operation. */
+    accessContext: AssignmentAccessContext,
     /** Whether to tee the value. */
     tee: bool
   ): ExpressionRef {
@@ -5889,7 +6218,7 @@ export class Compiler extends DiagnosticEmitter {
             }
           }
           // Mark initialized fields in constructors
-          thisExpression = assert(thisExpression);
+          let thisExpression = assert(accessContext.thisExpression);
           if (isConstructor && thisExpression.kind == NodeKind.This) {
             flow.setThisFieldFlag(propertyInstance, FieldFlags.Initialized);
           }
@@ -5906,11 +6235,7 @@ export class Compiler extends DiagnosticEmitter {
         assert(setterInstance.signature.returnType == Type.void);
         if (propertyInstance.is(CommonFlags.Instance)) {
           let thisType = assert(setterInstance.signature.thisType);
-          let thisExpr = this.compileExpression(
-            assert(thisExpression),
-            thisType,
-            Constraints.ConvImplicit | Constraints.IsThis
-          );
+          let thisExpr = accessContext.resolveThisExpr(this, thisType);
           if (!tee) return this.makeCallDirect(setterInstance, [ thisExpr, valueExpr ], valueExpression);
           let tempLocal = flow.getTempLocal(valueType);
           let valueTypeRef = valueType.toRef();
@@ -5963,11 +6288,7 @@ export class Compiler extends DiagnosticEmitter {
         }
         assert(setterInstance.signature.parameterTypes.length == 2);
         let thisType = classInstance.type;
-        let thisExpr = this.compileExpression(
-          assert(thisExpression),
-          thisType,
-          Constraints.ConvImplicit | Constraints.IsThis
-        );
+        let thisExpr = accessContext.resolveThisExpr(this, thisType);
         let setterIndexType = setterInstance.signature.parameterTypes[0];
         let getterIndexType = getterInstance.signature.parameterTypes[0];
         if (!setterIndexType.equals(getterIndexType)) {
@@ -5980,7 +6301,7 @@ export class Compiler extends DiagnosticEmitter {
           this.currentType = tee ? getterInstance.signature.returnType : Type.void;
           return module.unreachable();
         }
-        let elementExpr = this.compileExpression(assert(indexExpression), setterIndexType, Constraints.ConvImplicit);
+        let elementExpr = accessContext.resolveIndexExpr(this, setterIndexType);
         let elementType = this.currentType;
         if (tee) {
           let tempTarget = flow.getTempLocal(thisType);
@@ -9321,13 +9642,22 @@ export class Compiler extends DiagnosticEmitter {
   ): ExpressionRef {
     let module = this.module;
     let flow = this.currentFlow;
+    let compoundAssignmentCacheContext: CompoundAssignmentCacheContext | null = null;
+    let cacheTarget = this.getCompoundAssignmentSideEffectCacheTarget(expression.operand);
 
     // make a getter for the expression (also obtains the type)
-    const getValueOriginal = this.compileExpression( // reports
-      expression.operand,
-      contextualType.exceptVoid,
-      Constraints.None
-    );
+    let getValueOriginal: ExpressionRef;
+    if (cacheTarget && this.needsCompoundAssignmentSideEffectCache(cacheTarget)) {
+      compoundAssignmentCacheContext = this.prepareCompoundAssignmentCache(expression.operand, contextualType.exceptVoid);
+      if (!compoundAssignmentCacheContext) return module.unreachable();
+      getValueOriginal = compoundAssignmentCacheContext.leftExpr;
+    } else {
+      getValueOriginal = this.compileExpression( // reports
+        expression.operand,
+        contextualType.exceptVoid,
+        Constraints.None
+      );
+    }
     let getValue: ExpressionRef;
 
     // if the value isn't dropped, a temp. local is required to remember the original value,
@@ -9360,7 +9690,9 @@ export class Compiler extends DiagnosticEmitter {
             }
             expr = this.compileUnaryOverload(overload, expression.operand, getValue, expression);
             if (isInstance) break;
-            return expr; // here
+            return compoundAssignmentCacheContext
+              ? this.prependSetupPrefixExpressions(compoundAssignmentCacheContext.setupPrefixExprs, expr)
+              : expr;
           }
         }
         if (!this.currentType.isValue) {
@@ -9443,7 +9775,9 @@ export class Compiler extends DiagnosticEmitter {
             }
             expr = this.compileUnaryOverload(overload, expression.operand, getValue, expression);
             if (isInstance) break;
-            return expr; // here
+            return compoundAssignmentCacheContext
+              ? this.prependSetupPrefixExpressions(compoundAssignmentCacheContext.setupPrefixExprs, expr)
+              : expr;
           }
         }
         if (!this.currentType.isValue) {
@@ -9520,22 +9854,29 @@ export class Compiler extends DiagnosticEmitter {
     }
 
     let resolver = this.resolver;
-    let target = resolver.lookupExpression(expression.operand, flow); // reports
+    let target = compoundAssignmentCacheContext
+      ? compoundAssignmentCacheContext.target
+      : resolver.lookupExpression(expression.operand, flow); // reports
     if (!target) {
       return module.unreachable();
     }
+    let assignmentAccessContext = compoundAssignmentCacheContext
+      ? compoundAssignmentCacheContext.assignmentAccessContext
+      : new AssignmentAccessContext(resolver.currentThisExpression, resolver.currentElementExpression);
 
     // simplify if dropped anyway
     if (!tempLocal) {
-      return this.makeAssignment(
+      let setValue = this.makeAssignment(
         target,
         expr,
         this.currentType,
         expression.operand,
-        resolver.currentThisExpression,
-        resolver.currentElementExpression,
+        assignmentAccessContext,
         false
       );
+      return compoundAssignmentCacheContext
+        ? this.prependSetupPrefixExpressions(compoundAssignmentCacheContext.setupPrefixExprs, setValue)
+        : setValue;
     }
 
     // otherwise use the temp. local for the intermediate value (always possibly overflows)
@@ -9544,18 +9885,20 @@ export class Compiler extends DiagnosticEmitter {
       expr, // includes a tee of getValue to tempLocal
       this.currentType,
       expression.operand,
-      resolver.currentThisExpression,
-      resolver.currentElementExpression,
+      assignmentAccessContext,
       false
     );
 
     this.currentType = tempLocal.type;
     let typeRef = tempLocal.type.toRef();
 
-    return module.block(null, [
+    let result = module.block(null, [
       setValue,
       module.local_get(tempLocal.index, typeRef)
     ], typeRef); // result of 'x++' / 'x--' might overflow
+    return compoundAssignmentCacheContext
+      ? this.prependSetupPrefixExpressions(compoundAssignmentCacheContext.setupPrefixExprs, result)
+      : result;
   }
 
   private compileUnaryPrefixExpression(
@@ -9908,8 +10251,7 @@ export class Compiler extends DiagnosticEmitter {
       expr,
       this.currentType,
       expression.operand,
-      resolver.currentThisExpression,
-      resolver.currentElementExpression,
+      new AssignmentAccessContext(resolver.currentThisExpression, resolver.currentElementExpression),
       contextualType != Type.void
     );
   }
