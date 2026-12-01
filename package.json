@@ -35,7 +35,7 @@
     "diff": "^9.0.0",
     "esbuild": "^0.28.1",
     "eslint": "^10.7.0",
-    "glob": "^13.0.6",
+    "glob": "^14.0.6",
     "globals": "^17.7.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.65.0"
