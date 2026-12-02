@@ -574,6 +574,7 @@ export function isFinalSigma(buffer: usize, index: isize, len: isize): bool {
     if (!isCaseIgnorable(c)) {
       if (isCased(c)) {
         found = true;
+        break;
       } else {
         return false;
       }

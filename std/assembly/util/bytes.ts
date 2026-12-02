@@ -60,8 +60,8 @@ export function FILL<T>(
   start: isize,
   end: isize
 ): void {
-  start = start < 0 ? max(len + start, 0) : min(start, len);
-  end   = end   < 0 ? max(len + end,   0) : min(end,   len);
+  start = start < 0 ? max(<isize>len + start, 0) : min(start, len);
+  end   = end   < 0 ? max(<isize>len + end, 0) : min(end,   len);
 
   if (sizeof<T>() == 1) {
     if (start < end) {
