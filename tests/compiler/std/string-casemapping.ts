@@ -65,6 +65,8 @@ assert("aΣ\n".toLowerCase() == "aς\n");
 assert("aΣ".toLowerCase() == "aς");
 assert("aΣb".toLowerCase() == "aσb");
 assert("ΣΣ ".toLowerCase() == "σς ");
+assert("x ΑΣ".toLowerCase() == "x ας");
+assert("1aΣ ".toLowerCase() == "1aς ");
 assert("1Σ ".toLowerCase() == "1σ ");
 assert(";Σ ".toLowerCase() == ";σ ");
 assert("\u0301Σ ".toLowerCase() == "\u0301σ ");

@@ -74,6 +74,12 @@ class Ref {
 
   arr8.fill(<u8>-1);
   assert(isArraysEqual<u8>(arr8, [<u8>-1, <u8>-1, <u8>-1, <u8>-1, <u8>-1]));
+
+  arr8.fill(3, -10);
+  assert(isArraysEqual<u8>(arr8, [3, 3, 3, 3, 3]));
+
+  arr8.fill(4, 0, -10);
+  assert(isArraysEqual<u8>(arr8, [3, 3, 3, 3, 3]));
 }
 
 {

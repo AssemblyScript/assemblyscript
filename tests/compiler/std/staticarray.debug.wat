@@ -2637,7 +2637,7 @@
    local.tee $6
    local.get $5
    local.get $6
-   i32.gt_u
+   i32.gt_s
    select
   else
    local.get $start
@@ -2662,7 +2662,7 @@
    local.tee $10
    local.get $9
    local.get $10
-   i32.gt_u
+   i32.gt_s
    select
   else
    local.get $end

@@ -7889,33 +7889,50 @@
   i32.store
   local.get $0
   call $~lib/typedarray/Int8Array#get:length
-  local.tee $0
-  local.get $2
-  i32.add
-  local.get $2
-  local.get $0
-  local.get $0
-  local.get $2
-  i32.gt_s
-  select
+  local.set $0
   local.get $2
   i32.const 0
   i32.lt_s
-  select
+  if (result i32)
+   local.get $0
+   local.get $2
+   i32.add
+   local.tee $2
+   i32.const 0
+   local.get $2
+   i32.const 0
+   i32.gt_s
+   select
+  else
+   local.get $2
+   local.get $0
+   local.get $0
+   local.get $2
+   i32.gt_s
+   select
+  end
   local.tee $2
-  local.get $0
-  local.get $3
-  i32.add
-  local.get $3
-  local.get $0
-  local.get $0
-  local.get $3
-  i32.gt_s
-  select
   local.get $3
   i32.const 0
   i32.lt_s
-  select
+  if (result i32)
+   local.get $0
+   local.get $3
+   i32.add
+   local.tee $0
+   i32.const 0
+   local.get $0
+   i32.const 0
+   i32.gt_s
+   select
+  else
+   local.get $3
+   local.get $0
+   local.get $0
+   local.get $3
+   i32.gt_s
+   select
+  end
   local.tee $0
   i32.lt_s
   if
@@ -8238,35 +8255,52 @@
   global.get $~lib/memory/__stack_pointer
   local.get $0
   i32.store
-  local.get $2
   local.get $0
   call $~lib/typedarray/Int32Array#get:length
-  local.tee $0
-  i32.add
-  local.get $2
-  local.get $0
-  local.get $0
-  local.get $2
-  i32.gt_s
-  select
+  local.set $0
   local.get $2
   i32.const 0
   i32.lt_s
-  select
+  if (result i32)
+   local.get $0
+   local.get $2
+   i32.add
+   local.tee $2
+   i32.const 0
+   local.get $2
+   i32.const 0
+   i32.gt_s
+   select
+  else
+   local.get $2
+   local.get $0
+   local.get $0
+   local.get $2
+   i32.gt_s
+   select
+  end
   local.set $2
-  local.get $0
-  local.get $3
-  i32.add
-  local.get $3
-  local.get $0
-  local.get $0
-  local.get $3
-  i32.gt_s
-  select
   local.get $3
   i32.const 0
   i32.lt_s
-  select
+  if (result i32)
+   local.get $0
+   local.get $3
+   i32.add
+   local.tee $0
+   i32.const 0
+   local.get $0
+   i32.const 0
+   i32.gt_s
+   select
+  else
+   local.get $3
+   local.get $0
+   local.get $0
+   local.get $3
+   i32.gt_s
+   select
+  end
   local.set $0
   block $__inlined_func$~lib/util/bytes/FILL<u32>$202
    local.get $1

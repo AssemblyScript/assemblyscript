@@ -6975,15 +6975,14 @@
    global.get $~lib/memory/__stack_pointer
    local.get $0
    i32.store
+   i32.const 1
    local.get $0
    i32.const 20
    i32.sub
    i32.load offset=16
    i32.const 2
    i32.shr_u
-   local.set $2
-   i32.const 1
-   local.get $2
+   local.tee $2
    local.get $2
    i32.const 1
    i32.gt_s
