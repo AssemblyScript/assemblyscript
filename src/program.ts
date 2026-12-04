@@ -1970,7 +1970,7 @@ export class Program extends DiagnosticEmitter {
   }
 
   /** Checks whether a particular type is supported. */
-  checkTypeSupported(type: Type, reportNode: Node): bool {
+  checkTypeSupported(type: Type, reportNode: Node, seenClasses: Set<Class> | null = null): bool {
     switch (type.kind) {
       case TypeKind.V128: return this.checkFeatureEnabled(Feature.Simd, reportNode);
       case TypeKind.Func:
@@ -1996,11 +1996,14 @@ export class Program extends DiagnosticEmitter {
     }
     let classReference = type.getClass();
     if (classReference) {
+      if (!seenClasses) seenClasses = new Set();
       do {
+        if (seenClasses.has(classReference)) break;
+        seenClasses.add(classReference);
         let typeArguments = classReference.typeArguments;
         if (typeArguments) {
           for (let i = 0, k = typeArguments.length; i < k; ++i) {
-            if (!this.checkTypeSupported(typeArguments[i], reportNode)) {
+            if (!this.checkTypeSupported(typeArguments[i], reportNode, seenClasses)) {
               return false;
             }
           }
@@ -2012,18 +2015,18 @@ export class Program extends DiagnosticEmitter {
       if (signatureReference) {
         let thisType = signatureReference.thisType;
         if (thisType) {
-          if (!this.checkTypeSupported(thisType, reportNode)) {
+          if (!this.checkTypeSupported(thisType, reportNode, seenClasses)) {
             return false;
           }
         }
         let parameterTypes = signatureReference.parameterTypes;
         for (let i = 0, k = parameterTypes.length; i < k; ++i) {
-          if (!this.checkTypeSupported(parameterTypes[i], reportNode)) {
+          if (!this.checkTypeSupported(parameterTypes[i], reportNode, seenClasses)) {
             return false;
           }
         }
         let returnType = signatureReference.returnType;
-        if (!this.checkTypeSupported(returnType, reportNode)) {
+        if (!this.checkTypeSupported(returnType, reportNode, seenClasses)) {
           return false;
         }
       }
