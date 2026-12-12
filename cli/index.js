@@ -277,6 +277,10 @@ export async function main(argv, options) {
     }
   }
 
+  const explicitRuntime = opts.runtime !== undefined;
+  const explicitExportRuntime = !!opts.exportRuntime;
+  const explicitStackSize = opts.stackSize !== undefined && opts.stackSize !== 0;
+
   // Populate option defaults once user-defined options are set
   optionsUtil.addDefaults(generated.options, opts);
 
@@ -295,13 +299,37 @@ export async function main(argv, options) {
   }
 
   // Set up options
-  let program, runtime, uncheckedBehavior;
+  let program, runtime, uncheckedBehavior, objectModel, typedArrays, bindingProfile;
   const compilerOptions = assemblyscript.newOptions();
   switch (opts.runtime) {
     case "stub": runtime = 0; break;
     case "minimal": runtime = 1; break;
     /* incremental */
     default: runtime = 2; break;
+  }
+  switch (opts.objectModel) {
+    case "gc": objectModel = assemblyscript.OBJECT_MODEL_GC; break;
+    case "linear":
+    case undefined:
+      objectModel = assemblyscript.OBJECT_MODEL_LINEAR; break;
+    default:
+      return prepareResult(Error(`Object model '${opts.objectModel}' is unknown. Expected 'linear' or 'gc'.`));
+  }
+  switch (opts.typedArrays) {
+    case "native": typedArrays = assemblyscript.TYPED_ARRAYS_NATIVE; break;
+    case "default":
+    case undefined:
+      typedArrays = assemblyscript.TYPED_ARRAYS_DEFAULT; break;
+    default:
+      return prepareResult(Error(`TypedArray profile '${opts.typedArrays}' is unknown. Expected 'default' or 'native'.`));
+  }
+  switch (opts.bindingProfile) {
+    case "js-string": bindingProfile = assemblyscript.BINDING_PROFILE_JS_STRING; break;
+    case "portable":
+    case undefined:
+      bindingProfile = assemblyscript.BINDING_PROFILE_PORTABLE; break;
+    default:
+      return prepareResult(Error(`Binding profile '${opts.bindingProfile}' is unknown. Expected 'portable' or 'js-string'.`));
   }
   switch (opts.uncheckedBehavior) {
     /* default */
@@ -312,6 +340,9 @@ export async function main(argv, options) {
   assemblyscript.setTarget(compilerOptions, 0);
   assemblyscript.setDebugInfo(compilerOptions, !!opts.debug);
   assemblyscript.setRuntime(compilerOptions, runtime);
+  assemblyscript.setObjectModel(compilerOptions, objectModel);
+  assemblyscript.setTypedArrays(compilerOptions, typedArrays);
+  assemblyscript.setBindingProfile(compilerOptions, bindingProfile);
   assemblyscript.setNoAssert(compilerOptions, opts.noAssert);
   assemblyscript.setExportMemory(compilerOptions, !opts.noExportMemory);
   assemblyscript.setImportMemory(compilerOptions, opts.importMemory);
@@ -332,7 +363,7 @@ export async function main(argv, options) {
   assemblyscript.setLowMemoryLimit(compilerOptions, opts.lowMemoryLimit >>> 0);
   assemblyscript.setExportRuntime(compilerOptions, opts.exportRuntime);
   assemblyscript.setBundleVersion(compilerOptions, bundleMajorVersion, bundleMinorVersion, bundlePatchVersion);
-  if (!opts.stackSize && runtime === 2 /* incremental */) {
+  if (!opts.stackSize && runtime === 2 /* incremental */ && objectModel !== assemblyscript.OBJECT_MODEL_GC) {
     opts.stackSize = assemblyscript.DEFAULT_STACK_SIZE;
   }
   assemblyscript.setStackSize(compilerOptions, opts.stackSize);
@@ -384,6 +415,28 @@ export async function main(argv, options) {
       let flag = assemblyscript[`FEATURE_${toUpperSnakeCase(name)}`];
       if (!flag) return prepareResult(Error(`Feature '${name}' is unknown.`));
       assemblyscript.setFeature(compilerOptions, flag, true);
+    }
+  }
+
+  if (objectModel === assemblyscript.OBJECT_MODEL_GC) {
+    if (explicitRuntime) {
+      stderr.write("WARNING: Option '--runtime' is ignored when '--objectModel gc' is enabled.\n");
+    }
+    if (explicitExportRuntime) {
+      stderr.write("WARNING: Option '--exportRuntime' is ignored when '--objectModel gc' is enabled.\n");
+    }
+    if (explicitStackSize) {
+      stderr.write("WARNING: Option '--stackSize' is ignored when '--objectModel gc' is enabled.\n");
+    }
+    if (opts.noExportMemory && !opts.importMemory && bindingProfile === assemblyscript.BINDING_PROFILE_PORTABLE && opts.bindings) {
+      stderr.write("WARNING: Portable WasmGC bindings require exported or imported linear memory for string interop and reporting.\n");
+    }
+  } else {
+    if (typedArrays === assemblyscript.TYPED_ARRAYS_NATIVE) {
+      stderr.write("WARNING: Option '--typedArrays native' is ignored without '--objectModel gc'.\n");
+    }
+    if (bindingProfile === assemblyscript.BINDING_PROFILE_JS_STRING) {
+      stderr.write("WARNING: Option '--bindingProfile js-string' is ignored without '--objectModel gc'.\n");
     }
   }
 
@@ -640,7 +693,9 @@ export async function main(argv, options) {
   }
 
   // Include runtime before entry files so its setup runs first
-  {
+  // Under --objectModel gc, managed objects use engine WasmGC and omit the legacy
+  // linear GC collector/rooting runtime.
+  if (objectModel !== assemblyscript.OBJECT_MODEL_GC) {
     let runtimeName = String(opts.runtime);
     let runtimePath = `rt/index-${runtimeName}`;
     let runtimeText = libraryFiles[runtimePath];

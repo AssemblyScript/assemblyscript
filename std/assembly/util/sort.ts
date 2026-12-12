@@ -1,4 +1,6 @@
+import { ObjectModel } from "shared/objectmodel";
 import { compareImpl } from "./string";
+import { __gc_is_null, __gc_ref_eq } from "./gcstorage";
 
 type Comparator<T> = (a: T, b: T) => i32;
 
@@ -44,7 +46,8 @@ export function COMPARATOR<T>(): Comparator<T> {
     }
   } else if (isString<T>()) {
     return (a, b) => {
-      if (
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) { if (__gc_ref_eq(a, b) || __gc_is_null(a) || __gc_is_null(b)) return 0; }
+      else if (
         changetype<usize>(a) == changetype<usize>(b) ||
         changetype<usize>(a) == 0 ||
         changetype<usize>(b) == 0

@@ -1,3 +1,5 @@
+import { ObjectModel } from "shared/objectmodel";
+import { gcCompareImpl, gcStrtol, gcStrtod, gcStrtob } from "./gcstring";
 import {
   itoa32,
   utoa32,
@@ -619,6 +621,7 @@ function stagedBinaryLookup(table: usize, c: u32): bool {
 }
 
 export function compareImpl(str1: string, index1: usize, str2: string, index2: usize, len: usize): i32 {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcCompareImpl(str1, index1, str2, index2, len);
   let ptr1 = changetype<usize>(str1) + (index1 << 1);
   let ptr2 = changetype<usize>(str2) + (index2 << 1);
   if (ASC_SHRINK_LEVEL < 2) {
@@ -674,6 +677,7 @@ export function strtol<T>(str: string, radix: i32 = 0): T {
     }
   }
 
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrtol<T>(str, radix);
   let ptr = changetype<usize>(str) /* + HEAD -> offset */;
   let code = <u32>load<u16>(ptr);
 
@@ -784,6 +788,7 @@ export function strtod(str: string): f64 {
   let len = str.length;
   if (!len) return NaN;
 
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrtod(str);
   let ptr  = changetype<usize>(str);
   let code = <u32>load<u16>(ptr);
 
@@ -856,6 +861,7 @@ export function strtod(str: string): f64 {
 }
 
 export function strtob(str: string): bool {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrtob(str);
   let size: usize = str.length << 1;
   let offset: usize = 0;
   if (size > 8) {
@@ -1072,7 +1078,7 @@ export function joinReferenceArray<T>(dataStart: usize, length: i32, separator: 
 
 // @ts-ignore: decorator
 @inline
-function scientific(significand: u64, exp: i32): f64 {
+export function scientific(significand: u64, exp: i32): f64 {
   if (!significand || exp < -342) return 0;
   if (exp > 308) return Infinity;
   // Try use fast path

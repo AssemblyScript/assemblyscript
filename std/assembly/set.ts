@@ -1,6 +1,9 @@
 /// <reference path="./rt/index.d.ts" />
 
+import { ObjectModel } from "shared/objectmodel";
 import { HASH } from "./util/hash";
+import { __gc_set_get_count } from "./util/gcstorage";
+import { gcSetInit, gcSetHas, gcSetAdd, gcSetDelete, gcSetValues } from "./util/gcmap";
 
 // A deterministic hash set based on CloseTable from https://github.com/jorendorff/dht
 
@@ -64,14 +67,16 @@ export class Set<T> {
   private entriesCount: i32 = 0;
 
   constructor() {
-    /* nop */
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) gcSetInit<T>(this);
   }
 
   get size(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_set_get_count<T>(this);
     return this.entriesCount;
   }
 
   clear(): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcSetInit<T>(this); return; }
     this.buckets = new ArrayBuffer(INITIAL_CAPACITY * <i32>BUCKET_SIZE);
     this.bucketsMask = INITIAL_CAPACITY - 1;
     this.entries = new ArrayBuffer(INITIAL_CAPACITY * <i32>ENTRY_SIZE<T>());
@@ -94,10 +99,12 @@ export class Set<T> {
 
   @operator("[]")
   has(key: T): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSetHas<T>(this, key);
     return this.find(key, HASH<T>(key)) != null;
   }
 
   add(key: T): this {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return changetype<this>(gcSetAdd<T>(this, key));
     let hashCode = HASH<T>(key);
     let entry = this.find(key, hashCode); // unmanaged!
     if (!entry) {
@@ -131,6 +138,7 @@ export class Set<T> {
   }
 
   delete(key: T): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSetDelete<T>(this, key);
     let entry = this.find(key, HASH<T>(key)); // unmanaged!
     if (!entry) return false;
     entry.taggedNext |= EMPTY;
@@ -177,6 +185,7 @@ export class Set<T> {
   }
 
   values(): T[] {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSetValues<T>(this);
     // FIXME: this is preliminary, needs iterators/closures
     let start = changetype<usize>(this.entries);
     let size = this.entriesOffset;

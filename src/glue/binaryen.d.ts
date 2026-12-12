@@ -563,17 +563,17 @@ export declare function _BinaryenCallRefSetTarget(expr: ExpressionRef, targetExp
 export declare function _BinaryenCallRefIsReturn(expr: ExpressionRef): bool;
 export declare function _BinaryenCallRefSetReturn(expr: ExpressionRef, isReturn: bool): void;
 
-export declare function _BinaryenRefTest(module: ModuleRef, refExpr: ExpressionRef, castType: HeapTypeRef): ExpressionRef;
+export declare function _BinaryenRefTest(module: ModuleRef, refExpr: ExpressionRef, castType: TypeRef): ExpressionRef;
 export declare function _BinaryenRefTestGetRef(expr: ExpressionRef): ExpressionRef;
 export declare function _BinaryenRefTestSetRef(expr: ExpressionRef, refExpr: ExpressionRef): void;
-export declare function _BinaryenRefTestGetCastType(expr: ExpressionRef): HeapTypeRef;
-export declare function _BinaryenRefTestSetCastType(expr: ExpressionRef, castType: HeapTypeRef): void;
+export declare function _BinaryenRefTestGetCastType(expr: ExpressionRef): TypeRef;
+export declare function _BinaryenRefTestSetCastType(expr: ExpressionRef, castType: TypeRef): void;
 
-export declare function _BinaryenRefCast(module: ModuleRef, refExpr: ExpressionRef, intendedType: HeapTypeRef): ExpressionRef;
+export declare function _BinaryenRefCast(module: ModuleRef, refExpr: ExpressionRef, intendedType: TypeRef): ExpressionRef;
 export declare function _BinaryenRefCastGetRef(expr: ExpressionRef): ExpressionRef;
 export declare function _BinaryenRefCastSetRef(expr: ExpressionRef, refExpr: ExpressionRef): void;
 
-export declare function _BinaryenBrOn(module: ModuleRef, op: Op, name: StringRef, ref: ExpressionRef, castType: HeapTypeRef): ExpressionRef;
+export declare function _BinaryenBrOn(module: ModuleRef, op: Op, name: StringRef, ref: ExpressionRef, castType: TypeRef): ExpressionRef;
 export declare function _BinaryenBrOnGetOp(expr: ExpressionRef): Op;
 export declare function _BinaryenBrOnSetOp(expr: ExpressionRef, op: Op): void;
 export declare function _BinaryenBrOnGetName(expr: ExpressionRef): StringRef;
@@ -762,6 +762,7 @@ export declare function _BinaryenStringSliceWTFGetEnd(expr: ExpressionRef): Expr
 export declare function _BinaryenStringSliceWTFSetEnd(expr: ExpressionRef, endExpr: ExpressionRef): void;
 
 export declare function _BinaryenAddFunction(module: ModuleRef, name: StringRef, params: TypeRef, results: TypeRef, varTypes: ArrayRef<TypeRef>, numVarTypes: Index, body: ExpressionRef): FunctionRef;
+export declare function _BinaryenAddFunctionWithHeapType(module: ModuleRef, name: StringRef, type: HeapTypeRef, varTypes: ArrayRef<TypeRef>, numVarTypes: Index, body: ExpressionRef): FunctionRef;
 export declare function _BinaryenGetFunction(module: ModuleRef, name: StringRef): FunctionRef;
 export declare function _BinaryenRemoveFunction(module: ModuleRef, name: StringRef): void;
 export declare function _BinaryenGetNumFunctions(module: ModuleRef): Index;

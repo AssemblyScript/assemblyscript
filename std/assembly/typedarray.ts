@@ -1,6 +1,16 @@
+import { ObjectModel, TypedArrayProfile } from "shared/objectmodel";
 import { COMPARATOR, SORT } from "./util/sort";
 import { E_INDEXOUTOFRANGE, E_INVALIDLENGTH, E_NOTIMPLEMENTED } from "./util/error";
 import { joinIntegerArray, joinFloatArray } from "./util/string";
+import { joinIndexed } from "./util/gcstring";
+import { __gc_nview_len } from "./util/gcstorage";
+import {
+  gcTAInitNative, gcTAGet, gcTAUGet, gcTASet, gcTAUSet, gcTAAt,
+  gcTAFill, gcTASort, gcTAReverse, gcTASlice, gcTASubarray, gcTACopyWithin,
+  gcTAReduce, gcTAReduceRight, gcTAMap, gcTAFilter, gcTAFindIndex, gcTAFindLastIndex,
+  gcTAIncludesFloat, gcTAIndexOf, gcTALastIndexOf, gcTASome, gcTAEvery, gcTAForEach,
+  gcTAWrap, gcTAWrapChecked, gcTASetFrom
+} from "./util/gcview";
 import { REVERSE, FILL } from "./util/bytes";
 import { idof } from "./builtins";
 import { ArrayBufferView } from "./arraybuffer";
@@ -14,35 +24,42 @@ export class Int8Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<i8>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Int8Array, i8>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength;
   }
 
   @operator("[]")
   private __get(index: i32): i8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Int8Array, i8>(this, index);
     if (<u32>index >= <u32>this.byteLength) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<i8>(this.dataStart + <usize>index);
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): i8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Int8Array, i8>(this, index);
     return load<i8>(this.dataStart + <usize>index);
   }
 
   @operator("[]=")
   private __set(index: i32, value: native<i8>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Int8Array, i8>(this, index, <i8>value); return; }
     if (<u32>index >= <u32>this.byteLength) throw new RangeError(E_INDEXOUTOFRANGE);
     store<i8>(this.dataStart + <usize>index, value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: native<i8>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Int8Array, i8>(this, index, <i8>value); return; }
     store<i8>(this.dataStart + <usize>index, value);
   }
 
   at(index: i32): i8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Int8Array, i8>(this, index);
     let len = this.byteLength;
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -62,11 +79,13 @@ export class Int8Array extends ArrayBufferView {
   }
 
   fill(value: i32, start: i32 = 0, end: i32 = i32.MAX_VALUE): Int8Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Int8Array, i8>(this, <i8>value, start, end);
     FILL<u8>(this.dataStart, this.length, u8(value), start, end);
     return this;
   }
 
   sort(comparator: (a: i8, b: i8) => i32 = COMPARATOR<i8>()): Int8Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Int8Array, i8>(this, comparator);
     SORT<i8>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -126,11 +145,13 @@ export class Int8Array extends ArrayBufferView {
   }
 
   reverse(): Int8Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Int8Array, i8>(this);
     REVERSE<u8>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Int8Array, i8>(this, this.length, separator);
     return joinIntegerArray<i8>(this.dataStart, this.length, separator);
   }
 
@@ -156,35 +177,42 @@ export class Uint8Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<u8>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Uint8Array, u8>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength;
   }
 
   @operator("[]")
   private __get(index: i32): u8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Uint8Array, u8>(this, index);
     if (<u32>index >= <u32>this.byteLength) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<u8>(this.dataStart + <usize>index);
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): u8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Uint8Array, u8>(this, index);
     return load<u8>(this.dataStart + <usize>index);
   }
 
   @operator("[]=")
   private __set(index: i32, value: native<u8>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Uint8Array, u8>(this, index, <u8>value); return; }
     if (<u32>index >= <u32>this.byteLength) throw new RangeError(E_INDEXOUTOFRANGE);
     store<u8>(this.dataStart + <usize>index, value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: native<u8>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Uint8Array, u8>(this, index, <u8>value); return; }
     store<u8>(this.dataStart + <usize>index, value);
   }
 
   at(index: i32): u8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Uint8Array, u8>(this, index);
     let len = this.byteLength;
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -204,11 +232,13 @@ export class Uint8Array extends ArrayBufferView {
   }
 
   fill(value: u32, start: i32 = 0, end: i32 = i32.MAX_VALUE): Uint8Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Uint8Array, u8>(this, <u8>value, start, end);
     FILL<u8>(this.dataStart, this.length, u8(value), start, end);
     return this;
   }
 
   sort(comparator: (a: u8, b: u8) => i32 = COMPARATOR<u8>()): Uint8Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Uint8Array, u8>(this, comparator);
     SORT<u8>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -268,11 +298,13 @@ export class Uint8Array extends ArrayBufferView {
   }
 
   reverse(): Uint8Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Uint8Array, u8>(this);
     REVERSE<u8>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Uint8Array, u8>(this, this.length, separator);
     return joinIntegerArray<u8>(this.dataStart, this.length, separator);
   }
 
@@ -298,35 +330,42 @@ export class Uint8ClampedArray extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<u8>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Uint8ClampedArray, u8>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength;
   }
 
   @operator("[]")
   private __get(index: i32): u8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Uint8ClampedArray, u8>(this, index);
     if (<u32>index >= <u32>this.byteLength) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<u8>(this.dataStart + <usize>index);
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): u8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Uint8ClampedArray, u8>(this, index);
     return load<u8>(this.dataStart + <usize>index);
   }
 
   @operator("[]=")
   private __set(index: i32, value: native<u8>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Uint8ClampedArray, u8>(this, index, <u8>(~(<i32>value >> 31) & (((255 - value) >> 31) | value))); return; }
     if (<u32>index >= <u32>this.byteLength) throw new RangeError(E_INDEXOUTOFRANGE);
     store<u8>(this.dataStart + <usize>index, ~(<i32>value >> 31) & (((255 - value) >> 31) | value));
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: native<u8>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Uint8ClampedArray, u8>(this, index, <u8>(~(<i32>value >> 31) & (((255 - value) >> 31) | value))); return; }
     store<u8>(this.dataStart + <usize>index, ~(<i32>value >> 31) & (((255 - value) >> 31) | value));
   }
 
   at(index: i32): u8 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Uint8ClampedArray, u8>(this, index);
     let len = this.byteLength;
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -347,11 +386,13 @@ export class Uint8ClampedArray extends ArrayBufferView {
 
   fill(value: i32, start: i32 = 0, end: i32 = i32.MAX_VALUE): Uint8ClampedArray {
     value = ~(value >> 31) & (((255 - value) >> 31) | value);
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Uint8ClampedArray, u8>(this, <u8>value, start, end);
     FILL<u8>(this.dataStart, this.length, u8(value), start, end);
     return this;
   }
 
   sort(comparator: (a: u8, b: u8) => i32 = COMPARATOR<u8>()): Uint8ClampedArray {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Uint8ClampedArray, u8>(this, comparator);
     SORT<u8>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -411,11 +452,13 @@ export class Uint8ClampedArray extends ArrayBufferView {
   }
 
   reverse(): Uint8ClampedArray {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Uint8ClampedArray, u8>(this);
     REVERSE<u8>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Uint8ClampedArray, u8>(this, this.length, separator);
     return joinIntegerArray<u8>(this.dataStart, this.length, separator);
   }
 
@@ -441,35 +484,42 @@ export class Int16Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<i16>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Int16Array, i16>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength >>> alignof<i16>();
   }
 
   @operator("[]")
   private __get(index: i32): i16 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Int16Array, i16>(this, index);
     if (<u32>index >= <u32>this.byteLength >>> alignof<i16>()) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<i16>(this.dataStart + (<usize>index << alignof<i16>()));
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): i16 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Int16Array, i16>(this, index);
     return load<i16>(this.dataStart + (<usize>index << alignof<i16>()));
   }
 
   @operator("[]=")
   private __set(index: i32, value: native<i16>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Int16Array, i16>(this, index, <i16>value); return; }
     if (<u32>index >= <u32>this.byteLength >>> alignof<i16>()) throw new RangeError(E_INDEXOUTOFRANGE);
     store<i16>(this.dataStart + (<usize>index << alignof<i16>()), value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: native<i16>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Int16Array, i16>(this, index, <i16>value); return; }
     store<i16>(this.dataStart + (<usize>index << alignof<i16>()), value);
   }
 
   at(index: i32): i16 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Int16Array, i16>(this, index);
     let len = this.byteLength >>> alignof<i16>();
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -489,11 +539,13 @@ export class Int16Array extends ArrayBufferView {
   }
 
   fill(value: i32, start: i32 = 0, end: i32 = i32.MAX_VALUE): Int16Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Int16Array, i16>(this, <i16>value, start, end);
     FILL<u16>(this.dataStart, this.length, u16(value), start, end);
     return this;
   }
 
   sort(comparator: (a: i16, b: i16) => i32 = COMPARATOR<i16>()): Int16Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Int16Array, i16>(this, comparator);
     SORT<i16>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -553,11 +605,13 @@ export class Int16Array extends ArrayBufferView {
   }
 
   reverse(): Int16Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Int16Array, i16>(this);
     REVERSE<u16>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Int16Array, i16>(this, this.length, separator);
     return joinIntegerArray<i16>(this.dataStart, this.length, separator);
   }
 
@@ -583,35 +637,42 @@ export class Uint16Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<u16>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Uint16Array, u16>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength >>> alignof<u16>();
   }
 
   @operator("[]")
   private __get(index: i32): u16 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Uint16Array, u16>(this, index);
     if (<u32>index >= <u32>this.byteLength >>> alignof<u16>()) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<u16>(this.dataStart + (<usize>index << alignof<u16>()));
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): u16 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Uint16Array, u16>(this, index);
     return load<u16>(this.dataStart + (<usize>index << alignof<u16>()));
   }
 
   @operator("[]=")
   private __set(index: i32, value: native<u16>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Uint16Array, u16>(this, index, <u16>value); return; }
     if (<u32>index >= <u32>this.byteLength >>> alignof<u16>()) throw new RangeError(E_INDEXOUTOFRANGE);
     store<u16>(this.dataStart + (<usize>index << alignof<u16>()), value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: native<u16>): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Uint16Array, u16>(this, index, <u16>value); return; }
     store<u16>(this.dataStart + (<usize>index << alignof<u16>()), value);
   }
 
   at(index: i32): u16 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Uint16Array, u16>(this, index);
     let len = this.byteLength >>> alignof<u16>();
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -631,11 +692,13 @@ export class Uint16Array extends ArrayBufferView {
   }
 
   fill(value: u32, start: i32 = 0, end: i32 = i32.MAX_VALUE): Uint16Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Uint16Array, u16>(this, <u16>value, start, end);
     FILL<u16>(this.dataStart, this.length, u16(value), start, end);
     return this;
   }
 
   sort(comparator: (a: u16, b: u16) => i32 = COMPARATOR<u16>()): Uint16Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Uint16Array, u16>(this, comparator);
     SORT<u16>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -695,11 +758,13 @@ export class Uint16Array extends ArrayBufferView {
   }
 
   reverse(): Uint16Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Uint16Array, u16>(this);
     REVERSE<u16>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Uint16Array, u16>(this, this.length, separator);
     return joinIntegerArray<u16>(this.dataStart, this.length, separator);
   }
 
@@ -725,35 +790,42 @@ export class Int32Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<i32>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Int32Array, i32>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength >>> alignof<i32>();
   }
 
   @operator("[]")
   private __get(index: i32): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Int32Array, i32>(this, index);
     if (<u32>index >= <u32>this.byteLength >>> alignof<i32>()) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<i32>(this.dataStart + (<usize>index << alignof<i32>()));
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Int32Array, i32>(this, index);
     return load<i32>(this.dataStart + (<usize>index << alignof<i32>()));
   }
 
   @operator("[]=")
   private __set(index: i32, value: i32): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Int32Array, i32>(this, index, <i32>value); return; }
     if (<u32>index >= <u32>this.byteLength >>> alignof<i32>()) throw new RangeError(E_INDEXOUTOFRANGE);
     store<i32>(this.dataStart + (<usize>index << alignof<i32>()), value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: i32): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Int32Array, i32>(this, index, <i32>value); return; }
     store<i32>(this.dataStart + (<usize>index << alignof<i32>()), value);
   }
 
   at(index: i32): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Int32Array, i32>(this, index);
     let len = this.byteLength >>> alignof<i32>();
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -773,11 +845,13 @@ export class Int32Array extends ArrayBufferView {
   }
 
   fill(value: i32, start: i32 = 0, end: i32 = i32.MAX_VALUE): Int32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Int32Array, i32>(this, <i32>value, start, end);
     FILL<u32>(this.dataStart, this.length, u32(value), start, end);
     return this;
   }
 
   sort(comparator: (a: i32, b: i32) => i32 = COMPARATOR<i32>()): Int32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Int32Array, i32>(this, comparator);
     SORT<i32>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -837,11 +911,13 @@ export class Int32Array extends ArrayBufferView {
   }
 
   reverse(): Int32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Int32Array, i32>(this);
     REVERSE<u32>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Int32Array, i32>(this, this.length, separator);
     return joinIntegerArray<i32>(this.dataStart, this.length, separator);
   }
 
@@ -867,35 +943,42 @@ export class Uint32Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<u32>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Uint32Array, u32>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength >>> alignof<u32>();
   }
 
   @operator("[]")
   private __get(index: i32): u32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Uint32Array, u32>(this, index);
     if (<u32>index >= <u32>this.byteLength >>> alignof<u32>()) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<u32>(this.dataStart + (<usize>index << alignof<u32>()));
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): u32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Uint32Array, u32>(this, index);
     return load<u32>(this.dataStart + (<usize>index << alignof<u32>()));
   }
 
   @operator("[]=")
   private __set(index: i32, value: u32): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Uint32Array, u32>(this, index, <u32>value); return; }
     if (<u32>index >= <u32>this.byteLength >>> alignof<u32>()) throw new RangeError(E_INDEXOUTOFRANGE);
     store<u32>(this.dataStart + (<usize>index << alignof<u32>()), value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: u32): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Uint32Array, u32>(this, index, <u32>value); return; }
     store<u32>(this.dataStart + (<usize>index << alignof<u32>()), value);
   }
 
   at(index: i32): u32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Uint32Array, u32>(this, index);
     let len = this.byteLength >>> alignof<u32>();
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -915,11 +998,13 @@ export class Uint32Array extends ArrayBufferView {
   }
 
   fill(value: u32, start: i32 = 0, end: i32 = i32.MAX_VALUE): Uint32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Uint32Array, u32>(this, <u32>value, start, end);
     FILL<u32>(this.dataStart, this.length, value, start, end);
     return this;
   }
 
   sort(comparator: (a: u32, b: u32) => i32 = COMPARATOR<u32>()): Uint32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Uint32Array, u32>(this, comparator);
     SORT<u32>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -979,11 +1064,13 @@ export class Uint32Array extends ArrayBufferView {
   }
 
   reverse(): Uint32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Uint32Array, u32>(this);
     REVERSE<u32>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Uint32Array, u32>(this, this.length, separator);
     return joinIntegerArray<u32>(this.dataStart, this.length, separator);
   }
 
@@ -1009,35 +1096,42 @@ export class Int64Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<i64>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Int64Array, i64>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength >>> alignof<i64>();
   }
 
   @operator("[]")
   private __get(index: i32): i64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Int64Array, i64>(this, index);
     if (<u32>index >= <u32>this.byteLength >>> alignof<i64>()) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<i64>(this.dataStart + (<usize>index << alignof<i64>()));
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): i64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Int64Array, i64>(this, index);
     return load<i64>(this.dataStart + (<usize>index << alignof<i64>()));
   }
 
   @operator("[]=")
   private __set(index: i32, value: i64): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Int64Array, i64>(this, index, <i64>value); return; }
     if (<u32>index >= <u32>this.byteLength >>> alignof<i64>()) throw new RangeError(E_INDEXOUTOFRANGE);
     store<i64>(this.dataStart + (<usize>index << alignof<i64>()), value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: i64): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Int64Array, i64>(this, index, <i64>value); return; }
     store<i64>(this.dataStart + (<usize>index << alignof<i64>()), value);
   }
 
   at(index: i32): i64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Int64Array, i64>(this, index);
     let len = this.byteLength >>> alignof<i64>();
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -1057,11 +1151,13 @@ export class Int64Array extends ArrayBufferView {
   }
 
   fill(value: i64, start: i32 = 0, end: i32 = i32.MAX_VALUE): Int64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Int64Array, i64>(this, <i64>value, start, end);
     FILL<u64>(this.dataStart, this.length, u64(value), start, end);
     return this;
   }
 
   sort(comparator: (a: i64, b: i64) => i32 = COMPARATOR<i64>()): Int64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Int64Array, i64>(this, comparator);
     SORT<i64>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -1121,11 +1217,13 @@ export class Int64Array extends ArrayBufferView {
   }
 
   reverse(): Int64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Int64Array, i64>(this);
     REVERSE<u64>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Int64Array, i64>(this, this.length, separator);
     return joinIntegerArray<i64>(this.dataStart, this.length, separator);
   }
 
@@ -1151,35 +1249,42 @@ export class Uint64Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<u64>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Uint64Array, u64>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength >>> alignof<u64>();
   }
 
   @operator("[]")
   private __get(index: i32): u64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Uint64Array, u64>(this, index);
     if (<u32>index >= <u32>this.byteLength >>> alignof<u64>()) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<u64>(this.dataStart + (<usize>index << alignof<u64>()));
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): u64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Uint64Array, u64>(this, index);
     return load<u64>(this.dataStart + (<usize>index << alignof<u64>()));
   }
 
   @operator("[]=")
   private __set(index: i32, value: u64): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Uint64Array, u64>(this, index, <u64>value); return; }
     if (<u32>index >= <u32>this.byteLength >>> alignof<u64>()) throw new RangeError(E_INDEXOUTOFRANGE);
     store<u64>(this.dataStart + (<usize>index << alignof<u64>()), value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: u64): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Uint64Array, u64>(this, index, <u64>value); return; }
     store<u64>(this.dataStart + (<usize>index << alignof<u64>()), value);
   }
 
   at(index: i32): u64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Uint64Array, u64>(this, index);
     let len = this.byteLength >>> alignof<u64>();
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -1199,11 +1304,13 @@ export class Uint64Array extends ArrayBufferView {
   }
 
   fill(value: u64, start: i32 = 0, end: i32 = i32.MAX_VALUE): Uint64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Uint64Array, u64>(this, <u64>value, start, end);
     FILL<u64>(this.dataStart, this.length, value, start, end);
     return this;
   }
 
   sort(comparator: (a: u64, b: u64) => i32 = COMPARATOR<u64>()): Uint64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Uint64Array, u64>(this, comparator);
     SORT<u64>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -1263,11 +1370,13 @@ export class Uint64Array extends ArrayBufferView {
   }
 
   reverse(): Uint64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Uint64Array, u64>(this);
     REVERSE<u64>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Uint64Array, u64>(this, this.length, separator);
     return joinIntegerArray<u64>(this.dataStart, this.length, separator);
   }
 
@@ -1293,35 +1402,42 @@ export class Float32Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<f32>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Float32Array, f32>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength >>> alignof<f32>();
   }
 
   @operator("[]")
   private __get(index: i32): f32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Float32Array, f32>(this, index);
     if (<u32>index >= <u32>this.byteLength >>> alignof<f32>()) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<f32>(this.dataStart + (<usize>index << alignof<f32>()));
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): f32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Float32Array, f32>(this, index);
     return load<f32>(this.dataStart + (<usize>index << alignof<f32>()));
   }
 
   @operator("[]=")
   private __set(index: i32, value: f32): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Float32Array, f32>(this, index, <f32>value); return; }
     if (<u32>index >= <u32>this.byteLength >>> alignof<f32>()) throw new RangeError(E_INDEXOUTOFRANGE);
     store<f32>(this.dataStart + (<usize>index << alignof<f32>()), value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: f32): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Float32Array, f32>(this, index, <f32>value); return; }
     store<f32>(this.dataStart + (<usize>index << alignof<f32>()), value);
   }
 
   at(index: i32): f32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Float32Array, f32>(this, index);
     let len = this.byteLength >>> alignof<f32>();
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -1341,11 +1457,13 @@ export class Float32Array extends ArrayBufferView {
   }
 
   fill(value: f32, start: i32 = 0, end: i32 = i32.MAX_VALUE): Float32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Float32Array, f32>(this, <f32>value, start, end);
     FILL<f32>(this.dataStart, this.length, value, start, end);
     return this;
   }
 
   sort(comparator: (a: f32, b: f32) => i32 = COMPARATOR<f32>()): Float32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Float32Array, f32>(this, comparator);
     SORT<f32>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -1405,11 +1523,13 @@ export class Float32Array extends ArrayBufferView {
   }
 
   reverse(): Float32Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Float32Array, f32>(this);
     REVERSE<f32>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Float32Array, f32>(this, this.length, separator);
     return joinFloatArray<f32>(this.dataStart, this.length, separator);
   }
 
@@ -1435,35 +1555,42 @@ export class Float64Array extends ArrayBufferView {
 
   constructor(length: i32) {
     super(length, alignof<f64>());
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) gcTAInitNative<Float64Array, f64>(this, length);
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && ASC_TYPED_ARRAYS == TypedArrayProfile.Native) return __gc_nview_len(this);
     return this.byteLength >>> alignof<f64>();
   }
 
   @operator("[]")
   private __get(index: i32): f64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAGet<Float64Array, f64>(this, index);
     if (<u32>index >= <u32>this.byteLength >>> alignof<f64>()) throw new RangeError(E_INDEXOUTOFRANGE);
     return load<f64>(this.dataStart + (<usize>index << alignof<f64>()));
   }
 
   @unsafe @operator("{}")
   private __uget(index: i32): f64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAUGet<Float64Array, f64>(this, index);
     return load<f64>(this.dataStart + (<usize>index << alignof<f64>()));
   }
 
   @operator("[]=")
   private __set(index: i32, value: f64): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASet<Float64Array, f64>(this, index, <f64>value); return; }
     if (<u32>index >= <u32>this.byteLength >>> alignof<f64>()) throw new RangeError(E_INDEXOUTOFRANGE);
     store<f64>(this.dataStart + (<usize>index << alignof<f64>()), value);
   }
 
   @unsafe @operator("{}=")
   private __uset(index: i32, value: f64): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAUSet<Float64Array, f64>(this, index, <f64>value); return; }
     store<f64>(this.dataStart + (<usize>index << alignof<f64>()), value);
   }
 
   at(index: i32): f64 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAAt<Float64Array, f64>(this, index);
     let len = this.byteLength >>> alignof<f64>();
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -1483,11 +1610,13 @@ export class Float64Array extends ArrayBufferView {
   }
 
   fill(value: f64, start: i32 = 0, end: i32 = i32.MAX_VALUE): Float64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFill<Float64Array, f64>(this, <f64>value, start, end);
     FILL<f64>(this.dataStart, this.length, value, start, end);
     return this;
   }
 
   sort(comparator: (a: f64, b: f64) => i32 = COMPARATOR<f64>()): Float64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASort<Float64Array, f64>(this, comparator);
     SORT<f64>(this.dataStart, this.length, comparator);
     return this;
   }
@@ -1547,11 +1676,13 @@ export class Float64Array extends ArrayBufferView {
   }
 
   reverse(): Float64Array {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReverse<Float64Array, f64>(this);
     REVERSE<f64>(this.dataStart, this.length);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Float64Array, f64>(this, this.length, separator);
     return joinFloatArray<f64>(this.dataStart, this.length, separator);
   }
 
@@ -1580,6 +1711,7 @@ function SLICE<TArray extends ArrayBufferView, T extends number>(
   end    = end   < 0 ? max(end   + len, 0) : min(end  , len);
   len = max(end - start, 0);
   let slice = instantiate<TArray>(len);
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASlice<TArray, T>(slice, array, start, len);
   memory.copy(
     slice.dataStart,
     array.dataStart + (<usize>start << alignof<T>()),
@@ -1599,6 +1731,7 @@ function SUBARRAY<TArray extends ArrayBufferView, T extends number>(
   begin = begin < 0 ? max(len + begin, 0) : min(begin, len);
   end   = end   < 0 ? max(len + end,   0) : min(end,   len);
   end   = max(end, begin);
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASubarray<TArray, T>(array, begin, end);
 
   let out = changetype<TArray>(__new(offsetof<TArray>(), idof<TArray>()));
   let buf = changetype<usize>(array.buffer);
@@ -1617,6 +1750,7 @@ function COPY_WITHIN<TArray extends ArrayBufferView, T extends number>(
   start: i32,
   end: i32
 ): TArray {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTACopyWithin<TArray, T>(array, target, start, end);
   let len = array.length;
   let ptr = array.dataStart;
 
@@ -1641,6 +1775,7 @@ function REDUCE<TArray extends ArrayBufferView, T extends number, TRet extends n
   fn: (accumulator: TRet, value: T, index: i32, array: TArray) => TRet,
   initialValue: TRet
 ): TRet {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReduce<TArray, T, TRet>(array, fn, initialValue);
   let ptr = array.dataStart;
   for (let i = 0, k = array.length; i < k; i++) {
     initialValue = fn(initialValue, load<T>(ptr + (<usize>i << alignof<T>())), i, array);
@@ -1655,6 +1790,7 @@ function REDUCE_RIGHT<TArray extends ArrayBufferView, T extends number, TRet ext
   fn: (accumulator: TRet, value: T, index: i32, array: TArray) => TRet,
   initialValue: TRet
 ): TRet {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAReduceRight<TArray, T, TRet>(array, fn, initialValue);
   let ptr = array.dataStart;
   for (let i = array.length - 1; i >= 0; i--) {
     initialValue = fn(initialValue, load<T>(ptr + (<usize>i << alignof<T>())), i, array);
@@ -1668,6 +1804,7 @@ function MAP<TArray extends ArrayBufferView, T extends number>(
   array: TArray,
   fn: (value: T, index: i32, self: TArray) => T,
 ): TArray {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAMap<TArray, T>(array, fn);
   let len = array.length;
   let ptr = array.dataStart;
 
@@ -1693,6 +1830,7 @@ function FILTER<TArray extends ArrayBufferView, T extends number>(
   array: TArray,
   fn: (value: T, index: i32, self: TArray) => bool,
 ): TArray {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFilter<TArray, T>(array, fn);
   let len = array.length;
   let out = changetype<TArray>(__new(offsetof<TArray>(), idof<TArray>()));
   let buf = changetype<ArrayBuffer>(__new(len << alignof<T>(), idof<ArrayBuffer>()));
@@ -1723,6 +1861,7 @@ function FIND_INDEX<TArray extends ArrayBufferView, T extends number>(
   array: TArray,
   fn: (value: T, index: i32, array: TArray) => bool,
 ): i32 {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFindIndex<TArray, T>(array, fn);
   let ptr = array.dataStart;
   for (let i = 0, k = array.length; i < k; i++) {
     if (fn(load<T>(ptr + (<usize>i << alignof<T>())), i, array)) return i;
@@ -1736,6 +1875,7 @@ function FIND_LAST_INDEX<TArray extends ArrayBufferView, T extends number>(
   array: TArray,
   fn: (value: T, index: i32, array: TArray) => bool,
 ): i32 {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAFindLastIndex<TArray, T>(array, fn);
   let ptr = array.dataStart;
   for (let i = array.length - 1; i >= 0; --i) {
     if (fn(load<T>(ptr + (<usize>i << alignof<T>())), i, array)) return i;
@@ -1755,6 +1895,7 @@ function INCLUDES<TArray extends ArrayBufferView, T extends number>(
     let len: isize = array.length;
     if (len == 0 || index >= len) return false;
     if (index < 0) index = max(len + index, 0);
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAIncludesFloat<TArray, T>(array, searchElement, index, len);
     let dataStart = array.dataStart;
     while (index < len) {
       let elem = load<T>(dataStart + (index << alignof<T>()));
@@ -1779,6 +1920,7 @@ function INDEX_OF<TArray extends ArrayBufferView, T extends number>(
   let len: isize = array.length;
   if (len == 0 || index >= len) return -1;
   if (index < 0) index = max(len + index, 0);
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAIndexOf<TArray, T>(array, searchElement, index, len);
   let dataStart = array.dataStart;
   while (index < len) {
     if (load<T>(dataStart + (index << alignof<T>())) == searchElement) return <i32>index;
@@ -1799,6 +1941,7 @@ function LAST_INDEX_OF<TArray extends ArrayBufferView, T extends number>(
   if (len == 0) return -1;
   if (index < 0) index = len + index; // no need to clamp
   else if (index >= len) index = len - 1;
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTALastIndexOf<TArray, T>(array, searchElement, index);
   let dataStart = array.dataStart;
   while (index >= 0) {
     if (load<T>(dataStart + (index << alignof<T>())) == searchElement) return <i32>index;
@@ -1813,6 +1956,7 @@ function SOME<TArray extends ArrayBufferView, T extends number>(
   array: TArray,
   fn: (value: T, index: i32, array: TArray) => bool,
 ): bool {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTASome<TArray, T>(array, fn);
   let ptr = array.dataStart;
   for (let i = 0, k = array.length; i < k; i++) {
     if (fn(load<T>(ptr + (<usize>i << alignof<T>())), i, array)) return true;
@@ -1826,6 +1970,7 @@ function EVERY<TArray extends ArrayBufferView, T extends number>(
   array: TArray,
   fn: (value: T, index: i32, array: TArray) => bool,
 ): bool {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAEvery<TArray, T>(array, fn);
   let ptr = array.dataStart;
   for (let i = 0, k = array.length; i < k; i++) {
     if (fn(load<T>(ptr + (<usize>i << alignof<T>())), i, array)) continue;
@@ -1840,6 +1985,7 @@ function FOREACH<TArray extends ArrayBufferView, T extends number>(
   array: TArray,
   fn: (value: T, index: i32, array: TArray) => void,
 ): void {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTAForEach<TArray, T>(array, fn); return; }
   let ptr = array.dataStart;
   for (let i = 0, k = array.length; i < k; i++) {
     fn(load<T>(ptr + (<usize>i << alignof<T>())), i, array);
@@ -1853,6 +1999,7 @@ function WRAP<TArray extends ArrayBufferView, T>(
   byteOffset: i32 = 0,
   len: i32 = -1
 ): TArray {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAWrapChecked<TArray, T>(buffer, byteOffset, len);
   let byteLength: i32;
   let bufferByteLength = buffer.byteLength;
   const mask: u32 = sizeof<T>() - 1;
@@ -1874,6 +2021,7 @@ function WRAP<TArray extends ArrayBufferView, T>(
       throw new RangeError(E_INVALIDLENGTH);
     }
   }
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcTAWrap<TArray>(buffer, byteOffset, byteLength);
   let out = changetype<TArray>(__new(offsetof<TArray>(), idof<TArray>()));
   store<usize>(changetype<usize>(out), changetype<usize>(buffer), offsetof<TArray>("buffer"));
   __link(changetype<usize>(out), changetype<usize>(buffer), false);
@@ -1901,6 +2049,7 @@ function SET<
     // offset is out of bounds
     throw new RangeError(E_INDEXOUTOFRANGE);
   }
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcTASetFrom(target, source, offset, sourceLen); return; }
   // @ts-ignore: dataStart
   let targetStart = target.dataStart + (<usize>offset << (alignof<valueof<TArray>>()));
   // @ts-ignore: dataStart

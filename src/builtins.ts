@@ -76,8 +76,13 @@ import {
   getLocalGetIndex,
   createType,
   ExpressionRunnerFlags,
-  mustPreserveSideEffects
+  mustPreserveSideEffects,
+  isConstZero
 } from "./module";
+
+import {
+  registerGCStorageBuiltins
+} from "./gc/storage";
 
 import {
   ElementKind,
@@ -1208,6 +1213,13 @@ function builtin_sizeof(ctx: BuiltinFunctionContext): ExpressionRef {
     checkArgsRequired(ctx, 0)
   ) return module.unreachable();
   let type = ctx.typeArguments![0];
+  if (compiler.options.isGC && type.isManaged) {
+    compiler.error(
+      DiagnosticCode.Operation_0_is_not_supported_for_managed_WasmGC_type_1,
+      ctx.reportNode.typeArgumentsRange, "sizeof", type.toString()
+    );
+    return module.unreachable();
+  }
   let byteSize = type.byteSize;
   if (!byteSize) {
     compiler.error(
@@ -1230,6 +1242,13 @@ function builtin_alignof(ctx: BuiltinFunctionContext): ExpressionRef {
     checkArgsRequired(ctx, 0)
   ) return module.unreachable();
   let type = ctx.typeArguments![0];
+  if (compiler.options.isGC && type.isManaged) {
+    compiler.error(
+      DiagnosticCode.Operation_0_is_not_supported_for_managed_WasmGC_type_1,
+      ctx.reportNode.typeArgumentsRange, "alignof", type.toString()
+    );
+    return module.unreachable();
+  }
   let byteSize = type.byteSize;
   if (!isPowerOf2(byteSize)) { // implies == 0
     compiler.error(
@@ -1255,6 +1274,13 @@ function builtin_offsetof(ctx: BuiltinFunctionContext): ExpressionRef {
   let contextualType = ctx.contextualType;
   let type = ctx.typeArguments![0];
   let classReference = type.getClassOrWrapper(compiler.program);
+  if (compiler.options.isGC && classReference && classReference.type.isManaged) {
+    compiler.error(
+      DiagnosticCode.Operation_0_is_not_supported_for_managed_WasmGC_type_1,
+      ctx.reportNode.typeArgumentsRange, "offsetof", type.toString()
+    );
+    return module.unreachable();
+  }
   if (!classReference) {
     compiler.error(
       DiagnosticCode.Operation_0_cannot_be_applied_to_type_1,
@@ -2413,6 +2439,14 @@ function builtin_rtti_base_access(ctx: BuiltinVariableContext): ExpressionRef {
   let module = compiler.module;
   let element = ctx.element;
   let type = element.type;
+  if (compiler.options.isGC) {
+    compiler.error(
+      DiagnosticCode.Legacy_runtime_hook_0_is_not_supported_under_objectModel_gc_Use_WasmGC_native_allocation_or_explicit_linear_buffers_instead,
+      ctx.reportNode.range, "__rtti_base"
+    );
+    compiler.currentType = type;
+    return module.unreachable();
+  }
   compiler.runtimeFeatures |= RuntimeFeatures.Rtti;
   compiler.currentType = type;
   return module.global_get(element.internalName, type.toRef());
@@ -2438,6 +2472,15 @@ function builtin_load(ctx: BuiltinFunctionContext): ExpressionRef {
     contextualType.isIntegerValue &&
     contextualType.size > type.size
   ) ? contextualType : type;
+
+  if (compiler.options.isGC && (type.isManaged || outType.isManaged)) {
+    compiler.error(
+      DiagnosticCode.Cannot_use_raw_memory_0_with_managed_WasmGC_type_1,
+      ctx.reportNode.typeArgumentsRange, "load", type.toString()
+    );
+    compiler.currentType = Type.void;
+    return module.unreachable();
+  }
 
   if (!outType.isMemory) {
     compiler.error(
@@ -2506,6 +2549,14 @@ function builtin_store(ctx: BuiltinFunctionContext): ExpressionRef {
           : Constraints.ConvImplicit
       );
   let inType = compiler.currentType;
+  if (compiler.options.isGC && (type.isManaged || inType.isManaged)) {
+    compiler.error(
+      DiagnosticCode.Cannot_use_raw_memory_0_with_managed_WasmGC_type_1,
+      ctx.reportNode.typeArgumentsRange, "store", type.toString()
+    );
+    compiler.currentType = Type.void;
+    return module.unreachable();
+  }
   if (!inType.isMemory) {
     compiler.error(
       DiagnosticCode.Operation_0_cannot_be_applied_to_type_1,
@@ -3542,6 +3593,51 @@ function builtin_changetype(ctx: BuiltinFunctionContext): ExpressionRef {
   let arg0 = compiler.compileExpression(operands[0], Type.auto);
   let fromType = compiler.currentType;
   compiler.currentType = toType;
+  if (compiler.options.isGC && (fromType.isManaged || toType.isManaged)) {
+    if (toType.isManaged) {
+      // Compile-time zero to managed reference -> physical null (Section 5 contract)
+      if (!fromType.isReference && isConstZero(arg0)) {
+        return module.ref_null(toType.toRef());
+      }
+      if (!fromType.isManaged) {
+        compiler.error(
+          DiagnosticCode.Operation_0_is_not_supported_for_managed_WasmGC_type_1,
+          ctx.reportNode.range, "changetype", toType.toString()
+        );
+        return module.unreachable();
+      }
+      // Identity or upcast: zero-cost reference widening
+      let objectType = compiler.program.objectInstance.type;
+      if (
+        fromType.nonNullableType == toType.nonNullableType ||
+        fromType.nonNullableType.isAssignableTo(toType.nonNullableType) ||
+        toType.nonNullableType == objectType ||
+        (fromType.signatureReference != null && toType.signatureReference != null)
+      ) {
+        return arg0;
+      }
+      // Related downcast (including Object -> any managed type): physical refinement via ref.cast
+      if (
+        toType.nonNullableType.isAssignableTo(fromType.nonNullableType) ||
+        fromType.nonNullableType == objectType
+      ) {
+        return module.ref_cast(arg0, toType.toRef());
+      }
+      // Unrelated managed layout punning is rejected
+      compiler.error(
+        DiagnosticCode.Type_0_cannot_be_changed_to_type_1,
+        ctx.reportNode.range, fromType.toString(), toType.toString()
+      );
+      return module.unreachable();
+    } else {
+      // Managed GC reference -> non-managed integer/pointer is rejected
+      compiler.error(
+        DiagnosticCode.Operation_0_is_not_supported_for_managed_WasmGC_type_1,
+        ctx.reportNode.range, "changetype", fromType.toString()
+      );
+      return module.unreachable();
+    }
+  }
   if (!fromType.isChangeableTo(toType)) {
     compiler.error(
       DiagnosticCode.Type_0_cannot_be_changed_to_type_1,
@@ -3617,6 +3713,9 @@ function builtin_assert(ctx: BuiltinFunctionContext): ExpressionRef {
   compiler.currentType = type.nonNullableType;
   if (contextualType == Type.void) { // simplify if dropped anyway
     compiler.currentType = Type.void;
+    if (compiler.options.isGC && type.isManaged) {
+      return module.if(module.ref_is_null(arg0), abort);
+    }
     switch (type.kind) {
       case TypeKind.Bool:
       case TypeKind.I8:
@@ -3647,6 +3746,17 @@ function builtin_assert(ctx: BuiltinFunctionContext): ExpressionRef {
   } else {
     compiler.currentType = type.nonNullableType;
     let flow = compiler.currentFlow;
+    if (compiler.options.isGC && type.isManaged) {
+      let typeRef = type.toRef();
+      let temp = flow.getTempLocal(type);
+      return module.if(
+        module.ref_is_null(
+          module.local_tee(temp.index, arg0, false, typeRef)
+        ),
+        abort,
+        module.local_get(temp.index, typeRef)
+      );
+    }
     switch (compiler.currentType.kind) {
       case TypeKind.Bool:
       case TypeKind.I8:
@@ -3725,12 +3835,13 @@ function builtin_assert(ctx: BuiltinFunctionContext): ExpressionRef {
       case TypeKind.StringviewWTF16:
       case TypeKind.StringviewIter: {
         let temp = flow.getTempLocal(type);
+        let typeRef = type.toRef();
         let ret = module.if(
           module.ref_is_null(
-            module.local_tee(temp.index, arg0, false) // ref
+            module.local_tee(temp.index, arg0, false, typeRef) // ref
           ),
           abort,
-          module.local_get(temp.index, type.toRef())
+          module.local_get(temp.index, typeRef)
         );
         return ret;
       }
@@ -3800,18 +3911,28 @@ function builtin_call_indirect(ctx: BuiltinFunctionContext): ExpressionRef {
   } else {
     returnType = ctx.contextualType;
   }
+  let isGC = compiler.options.isGC;
   let indexArg = compiler.compileExpression(operands[0], Type.u32, Constraints.ConvImplicit);
   let numOperands = operands.length - 1;
   let operandExprs = new Array<ExpressionRef>(numOperands);
   let paramTypeRefs = new Array<TypeRef>(numOperands);
   for (let i = 0; i < numOperands; ++i) {
     operandExprs[i] = compiler.compileExpression(operands[1 + i], Type.auto);
-    if (compiler.currentType.isManaged) {
+    if (!isGC && compiler.currentType.isManaged) {
       operandExprs[i] = module.tostack(operandExprs[i]);
     }
     paramTypeRefs[i] = compiler.currentType.toRef();
   }
   compiler.currentType = returnType;
+  if (isGC) {
+    let tableSig = compiler.program.gcTypes.ensureTableSignatureFromParts(
+      paramTypeRefs,
+      returnType,
+      ctx.reportNode.range
+    );
+    let resultRef = returnType == Type.void ? TypeRef.None : returnType.toRef();
+    return module.call_indirect_with_heap_type(null, indexArg, operandExprs, tableSig.heapType, resultRef);
+  }
   return module.call_indirect(null /* TODO */, indexArg, operandExprs, createType(paramTypeRefs), returnType.toRef());
 }
 builtinFunctions.set(BuiltinNames.call_indirect, builtin_call_indirect);
@@ -11392,3 +11513,5 @@ function contextualUsize(compiler: Compiler, value: i64, contextualType: Type): 
     return module.i32(i64_low(value));
   }
 }
+
+registerGCStorageBuiltins(builtinFunctions);

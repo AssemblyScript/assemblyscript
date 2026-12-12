@@ -1,7 +1,10 @@
 /// <reference path="./rt/index.d.ts" />
 
+import { ObjectModel } from "shared/objectmodel";
 import { HASH } from "./util/hash";
 import { E_KEYNOTFOUND } from "./util/error";
+import { __gc_map_get_count } from "./util/gcstorage";
+import { gcMapInit, gcMapHas, gcMapGet, gcMapSet, gcMapDelete, gcMapKeys, gcMapValues } from "./util/gcmap";
 
 // A deterministic hash map based on CloseTable from https://github.com/jorendorff/dht
 
@@ -67,14 +70,16 @@ export class Map<K,V> {
   private entriesCount: i32 = 0;
 
   constructor() {
-    /* nop */
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) gcMapInit<K, V>(this);
   }
 
   get size(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_map_get_count<K, V>(this);
     return this.entriesCount;
   }
 
   clear(): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcMapInit<K, V>(this); return; }
     this.buckets = new ArrayBuffer(INITIAL_CAPACITY * <i32>BUCKET_SIZE);
     this.bucketsMask = INITIAL_CAPACITY - 1;
     this.entries = new ArrayBuffer(INITIAL_CAPACITY * <i32>ENTRY_SIZE<K,V>());
@@ -96,11 +101,13 @@ export class Map<K,V> {
   }
 
   has(key: K): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcMapHas<K, V>(this, key);
     return this.find(key, HASH<K>(key)) != null;
   }
 
   @operator("[]")
   get(key: K): V {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcMapGet<K, V>(this, key);
     let entry = this.find(key, HASH<K>(key));
     if (!entry) throw new Error(E_KEYNOTFOUND); // cannot represent `undefined`
     return entry.value;
@@ -108,6 +115,7 @@ export class Map<K,V> {
 
   @operator("[]=")
   set(key: K, value: V): this {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return changetype<this>(gcMapSet<K, V>(this, key, value));
     let hashCode = HASH<K>(key);
     let entry = this.find(key, hashCode); // unmanaged!
     if (entry) {
@@ -146,6 +154,7 @@ export class Map<K,V> {
   }
 
   delete(key: K): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcMapDelete<K, V>(this, key);
     let entry = this.find(key, HASH<K>(key));
     if (!entry) return false;
     entry.taggedNext |= EMPTY;
@@ -193,6 +202,7 @@ export class Map<K,V> {
   }
 
   keys(): K[] {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcMapKeys<K, V>(this);
     // FIXME: this is preliminary, needs iterators/closures
     let start = changetype<usize>(this.entries);
     let size = this.entriesOffset;
@@ -209,6 +219,7 @@ export class Map<K,V> {
   }
 
   values(): V[] {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcMapValues<K, V>(this);
     // FIXME: this is preliminary, needs iterators/closures
     let start = changetype<usize>(this.entries);
     let size = this.entriesOffset;

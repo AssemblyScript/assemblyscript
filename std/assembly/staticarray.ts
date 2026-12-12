@@ -2,12 +2,21 @@
 
 import { OBJECT, BLOCK_MAXSIZE, TOTAL_OVERHEAD } from "./rt/common";
 import { Runtime } from "shared/runtime";
+import { ObjectModel } from "shared/objectmodel";
 import { COMPARATOR, SORT } from "./util/sort";
 import { REVERSE, FILL } from "./util/bytes";
 import { idof } from "./builtins";
 import { Array } from "./array";
 import { E_INDEXOUTOFRANGE, E_INVALIDLENGTH, E_HOLEYARRAY } from "./util/error";
 import { joinBooleanArray, joinIntegerArray, joinFloatArray, joinStringArray, joinReferenceArray } from "./util/string";
+import { joinIndexed } from "./util/gcstring";
+import { __gc_sa_len, __gc_sa_get, __gc_sa_set } from "./util/gcstorage";
+import {
+  gcSAFromArray, gcSANew, gcSAGetChecked, gcSAFill, gcSACopyWithin,
+  gcSAIncludes, gcSAIndexOf, gcSALastIndexOf, gcSAConcat, gcSASlice,
+  gcSAFindIndex, gcSAFindLastIndex, gcSAForEach, gcSAMap, gcSAFilter,
+  gcSAReduce, gcSAReduceRight, gcSAEvery, gcSASome, gcSASort, gcSAReverse
+} from "./util/gcarray";
 
 @final
 export class StaticArray<T> {
@@ -20,6 +29,7 @@ export class StaticArray<T> {
   // arrays exclusively, without having to convert to Array<T> first.
 
   static fromArray<T>(source: Array<T>): StaticArray<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAFromArray<T>(source);
     let length = source.length;
     let outSize = <usize>length << alignof<T>();
     let out = changetype<StaticArray<T>>(__new(outSize, idof<StaticArray<T>>()));
@@ -48,6 +58,7 @@ export class StaticArray<T> {
   }
 
   constructor(length: i32) {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSANew<T>(length);
     if (<u32>length > <u32>BLOCK_MAXSIZE >>> alignof<T>()) throw new RangeError(E_INVALIDLENGTH);
     let outSize = <usize>length << alignof<T>();
     let out = changetype<StaticArray<T>>(__new(outSize, idof<StaticArray<T>>()));
@@ -58,6 +69,7 @@ export class StaticArray<T> {
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_sa_len<T>(this);
     return changetype<OBJECT>(changetype<usize>(this) - TOTAL_OVERHEAD).rtSize >>> alignof<T>();
   }
 
@@ -65,6 +77,7 @@ export class StaticArray<T> {
     let len = this.length;
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAGetChecked<T>(this, index);
     let value = load<T>(changetype<usize>(this) + (<usize>index << alignof<T>()));
     if (isReference<T>()) {
       if (!isNullable<T>()) {
@@ -76,6 +89,7 @@ export class StaticArray<T> {
 
   @operator("[]") private __get(index: i32): T {
     if (<u32>index >= <u32>this.length) throw new RangeError(E_INDEXOUTOFRANGE);
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAGetChecked<T>(this, index);
     let value = load<T>(changetype<usize>(this) + (<usize>index << alignof<T>()));
     if (isReference<T>()) {
       if (!isNullable<T>()) {
@@ -86,6 +100,7 @@ export class StaticArray<T> {
   }
 
   @unsafe @operator("{}") private __uget(index: i32): T {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_sa_get<T>(this, index);
     return load<T>(changetype<usize>(this) + (<usize>index << alignof<T>()));
   }
 
@@ -95,6 +110,7 @@ export class StaticArray<T> {
   }
 
   @unsafe @operator("{}=") private __uset(index: i32, value: T): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { __gc_sa_set<T>(this, index, value); return; }
     store<T>(changetype<usize>(this) + (<usize>index << alignof<T>()), value);
     if (isManaged<T>()) {
       __link(changetype<usize>(this), changetype<usize>(value), true);
@@ -102,6 +118,7 @@ export class StaticArray<T> {
   }
 
   fill(value: T, start: i32 = 0, end: i32 = i32.MAX_VALUE): StaticArray<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAFill<T>(this, value, start, end);
     if (isManaged<T>()) {
       FILL<usize>(changetype<usize>(this), this.length, changetype<usize>(value), start, end);
       __link(changetype<usize>(this), changetype<usize>(value), false);
@@ -112,6 +129,7 @@ export class StaticArray<T> {
   }
 
   copyWithin(target: i32, start: i32, end: i32 = i32.MAX_VALUE): StaticArray<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSACopyWithin<T>(this, target, start, end);
     let ptr = changetype<usize>(this);
     let len = this.length;
 
@@ -131,6 +149,7 @@ export class StaticArray<T> {
   }
 
   includes(value: T, fromIndex: i32 = 0): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAIncludes<T>(this, value, fromIndex);
     if (isFloat<T>()) {
       let length = this.length;
       if (length == 0 || fromIndex >= length) return false;
@@ -148,6 +167,7 @@ export class StaticArray<T> {
   }
 
   indexOf(value: T, fromIndex: i32 = 0): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAIndexOf<T>(this, value, fromIndex);
     let length = this.length;
     if (length == 0 || fromIndex >= length) return -1;
     if (fromIndex < 0) fromIndex = max(length + fromIndex, 0);
@@ -159,6 +179,7 @@ export class StaticArray<T> {
   }
 
   lastIndexOf(value: T, fromIndex: i32 = this.length): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSALastIndexOf<T>(this, value, fromIndex);
     let length = this.length;
     if (length == 0) return -1;
     if (fromIndex < 0) fromIndex = length + fromIndex;
@@ -171,6 +192,7 @@ export class StaticArray<T> {
   }
 
   concat<U extends ArrayLike<T> = Array<T>>(other: U): U {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAConcat<T, U>(this, other);
     let sourceLen = this.length;
     let otherLen = other.length;
     let outLen = sourceLen + otherLen;
@@ -238,6 +260,7 @@ export class StaticArray<T> {
     start = start < 0 ? max(start + length, 0) : min(start, length);
     end   = end   < 0 ? max(end   + length, 0) : min(end,   length);
     length = max(end - start, 0);
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSASlice<T, U>(this, start, length);
 
     let sourceStart = changetype<usize>(this) + (<usize>start << alignof<T>());
     let size = <usize>length << alignof<T>();
@@ -281,6 +304,7 @@ export class StaticArray<T> {
   }
 
   findIndex(fn: (value: T, index: i32, array: StaticArray<T>) => bool): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAFindIndex<T>(this, fn);
     for (let i = 0, len = this.length; i < len; ++i) {
       if (fn(load<T>(changetype<usize>(this) + (<usize>i << alignof<T>())), i, this)) return i;
     }
@@ -288,6 +312,7 @@ export class StaticArray<T> {
   }
 
   findLastIndex(fn: (value: T, index: i32, array: StaticArray<T>) => bool): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAFindLastIndex<T>(this, fn);
     for (let i = this.length - 1; i >= 0; --i) {
       if (fn(load<T>(changetype<usize>(this) + (<usize>i << alignof<T>())), i, this)) return i;
     }
@@ -295,12 +320,14 @@ export class StaticArray<T> {
   }
 
   forEach(fn: (value: T, index: i32, array: StaticArray<T>) => void): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcSAForEach<T>(this, fn); return; }
     for (let i = 0, len = this.length; i < len; ++i) {
       fn(load<T>(changetype<usize>(this) + (<usize>i << alignof<T>())), i, this);
     }
   }
 
   map<U>(fn: (value: T, index: i32, array: StaticArray<T>) => U): Array<U> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAMap<T, U>(this, fn);
     let len = this.length;
     let out = changetype<Array<U>>(__newArray(len, alignof<U>(), idof<Array<U>>()));
     let outStart = out.dataStart;
@@ -315,6 +342,7 @@ export class StaticArray<T> {
   }
 
   filter(fn: (value: T, index: i32, array: StaticArray<T>) => bool): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAFilter<T>(this, fn);
     let result = changetype<Array<T>>(__newArray(0, alignof<T>(), idof<Array<T>>()));
     for (let i = 0, len = this.length; i < len; ++i) {
       let value = load<T>(changetype<usize>(this) + (<usize>i << alignof<T>()));
@@ -327,6 +355,7 @@ export class StaticArray<T> {
     fn: (previousValue: U, currentValue: T, currentIndex: i32, array: StaticArray<T>) => U,
     initialValue: U
   ): U {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAReduce<T, U>(this, fn, initialValue);
     let acc = initialValue;
     for (let i = 0, len = this.length; i < len; ++i) {
       acc = fn(acc, load<T>(changetype<usize>(this) + (<usize>i << alignof<T>())), i, this);
@@ -338,6 +367,7 @@ export class StaticArray<T> {
     fn: (previousValue: U, currentValue: T, currentIndex: i32, array: StaticArray<T>) => U,
     initialValue: U
   ): U {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAReduceRight<T, U>(this, fn, initialValue);
     let acc = initialValue;
     for (let i = this.length - 1; i >= 0; --i) {
       acc = fn(acc, load<T>(changetype<usize>(this) + (<usize>i << alignof<T>())), i, this);
@@ -346,6 +376,7 @@ export class StaticArray<T> {
   }
 
   every(fn: (value: T, index: i32, array: StaticArray<T>) => bool): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAEvery<T>(this, fn);
     for (let i = 0, len = this.length; i < len; ++i) {
       if (!fn(load<T>(changetype<usize>(this) + (<usize>i << alignof<T>())), i, this)) return false;
     }
@@ -353,6 +384,7 @@ export class StaticArray<T> {
   }
 
   some(fn: (value: T, index: i32, array: StaticArray<T>) => bool): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSASome<T>(this, fn);
     for (let i = 0, len = this.length; i < len; ++i) {
       if (fn(load<T>(changetype<usize>(this) + (<usize>i << alignof<T>())), i, this)) return true;
     }
@@ -360,11 +392,13 @@ export class StaticArray<T> {
   }
 
   sort(comparator: (a: T, b: T) => i32 = COMPARATOR<T>()): StaticArray<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSASort<T>(this, comparator);
     SORT<T>(changetype<usize>(this), this.length, comparator);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<StaticArray<T>, T>(this, this.length, separator);
     if (isBoolean<T>())   return joinBooleanArray(changetype<usize>(this), this.length, separator);
     if (isInteger<T>())   return joinIntegerArray<T>(changetype<usize>(this), this.length, separator);
     if (isFloat<T>())     return joinFloatArray<T>(changetype<usize>(this), this.length, separator);
@@ -377,6 +411,7 @@ export class StaticArray<T> {
   }
 
   reverse(): StaticArray<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcSAReverse<T>(this);
     REVERSE<T>(changetype<usize>(this), this.length);
     return this;
   }

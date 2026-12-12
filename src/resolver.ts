@@ -1232,10 +1232,32 @@ export class Resolver extends DiagnosticEmitter {
       return element;
     }
     if (reportMode == ReportMode.Report) {
-      this.error(
-        DiagnosticCode.Cannot_find_name_0,
-        node.range, name
-      );
+      if (
+        this.program.options.isGC && (
+          name == CommonNames.new_ ||
+          name == CommonNames.renew ||
+          name == CommonNames.link ||
+          name == CommonNames.collect ||
+          name == CommonNames.visit ||
+          name == "__pin" ||
+          name == "__unpin" ||
+          name == "__alloc" ||
+          name == "__realloc" ||
+          name == "__free" ||
+          name == CommonNames.newBuffer ||
+          name == CommonNames.newArray
+        )
+      ) {
+        this.error(
+          DiagnosticCode.Legacy_runtime_hook_0_is_not_supported_under_objectModel_gc_Use_WasmGC_native_allocation_or_explicit_linear_buffers_instead,
+          node.range, name
+        );
+      } else {
+        this.error(
+          DiagnosticCode.Cannot_find_name_0,
+          node.range, name
+        );
+      }
     }
     return null;
   }
@@ -3128,6 +3150,33 @@ export class Resolver extends DiagnosticEmitter {
   /** Currently resolving classes. */
   private resolveClassPending: Set<Class> = new Set();
 
+  /** Tests if the specified class is still pending final layout resolution. */
+  isClassPending(instance: Class): bool {
+    return this.resolveClassPending.has(instance);
+  }
+
+  /** Ensures a pending class and its base/interface chain have finished layout resolution. */
+  finishPendingClass(instance: Class): void {
+    let pending = this.resolveClassPending;
+    if (!pending.has(instance)) return;
+    let base = instance.base;
+    if (base && pending.has(base)) {
+      this.finishPendingClass(base);
+    }
+    let interfaces = instance.interfaces;
+    if (interfaces) {
+      for (let _values = Set_values(interfaces), i = 0, k = _values.length; i < k; ++i) {
+        let iface = unchecked(_values[i]);
+        if (pending.has(iface)) {
+          this.finishPendingClass(iface);
+        }
+      }
+    }
+    if (pending.has(instance)) {
+      this.finishResolveClass(instance, ReportMode.Report);
+    }
+  }
+
   /** Resolves a class prototype using the specified concrete type arguments. */
   resolveClass(
     /** The prototype of the class. */
@@ -3483,6 +3532,14 @@ export class Resolver extends DiagnosticEmitter {
                 // (other checks are performed once an element is compiled)
                 let typeNode = assert(boundPrototype.fieldDeclaration).type;
                 if (typeNode) this.program.checkTypeSupported(fieldType, typeNode);
+                if (this.program.options.isGC && instance.type.isUnmanaged && fieldType.isManaged) {
+                  this.error(
+                    DiagnosticCode.Unmanaged_class_0_cannot_contain_managed_WasmGC_reference_field_1,
+                    boundInstance.identifierNode.range,
+                    instance.internalName,
+                    boundInstance.name
+                  );
+                }
               }
             } else {
               instance.add(boundPrototype.name, boundPrototype); // reports

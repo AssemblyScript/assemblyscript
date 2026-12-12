@@ -3541,7 +3541,7 @@
   if
    i32.const 624
    i32.const 688
-   i32.const 105
+   i32.const 112
    i32.const 17
    call $~lib/builtins/abort
    unreachable
@@ -4750,7 +4750,7 @@
   if
    i32.const 624
    i32.const 688
-   i32.const 105
+   i32.const 112
    i32.const 17
    call $~lib/builtins/abort
    unreachable
@@ -5592,7 +5592,7 @@
   if
    i32.const 512
    i32.const 560
-   i32.const 52
+   i32.const 63
    i32.const 43
    call $~lib/builtins/abort
    unreachable

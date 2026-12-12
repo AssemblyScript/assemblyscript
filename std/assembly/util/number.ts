@@ -1,7 +1,9 @@
 /// <reference path="../rt/index.d.ts" />
 
 import { idof } from "../builtins";
+import { ObjectModel } from "shared/objectmodel";
 import { CharCode } from "./string";
+import { gcFormatUint, gcDtoaCopy } from "./gcnumber";
 
 // @ts-ignore: decorator
 @inline
@@ -350,6 +352,7 @@ export function utoa32(value: u32, radix: i32): String {
     throw new RangeError("toString() radix argument must be between 2 and 36");
   }
   if (!value) return "0";
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcFormatUint(<u64>value, 0, radix);
   let out: String;
 
   if (radix == 10) {
@@ -373,6 +376,7 @@ export function itoa32(value: i32, radix: i32): String {
     throw new RangeError("toString() radix argument must be between 2 and 36");
   }
   if (!value) return "0";
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcFormatUint(<u64>(value < 0 ? <u32>(-value) : <u32>value), i32(value < 0), radix);
 
   let sign = (value >>> 31) << 1;
   if (sign) value = -value;
@@ -401,6 +405,7 @@ export function utoa64(value: u64, radix: i32): String {
     throw new RangeError("toString() radix argument must be between 2 and 36");
   }
   if (!value) return "0";
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcFormatUint(value, 0, radix);
   let out: String;
 
   if (radix == 10) {
@@ -431,6 +436,7 @@ export function itoa64(value: i64, radix: i32): String {
     throw new RangeError("toString() radix argument must be between 2 and 36");
   }
   if (!value) return "0";
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcFormatUint(value < 0 ? <u64>(-value) : <u64>value, i32(value < 0), radix);
 
   let sign = u32(value >>> 63) << 1;
   if (sign) value = -value;
@@ -754,6 +760,7 @@ function dtoa_impl(value: f64, isSingle: bool): String {
     if (isNaN(value)) return "NaN";
     return select<String>("-Infinity", "Infinity", value < 0);
   }
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcDtoaCopy(dtoa_buf, dtoa_core(dtoa_buf, value, isSingle));
   let size = dtoa_core(dtoa_buf, value, isSingle) << 1;
   let result = changetype<String>(__new(size, idof<String>()));
   memory.copy(changetype<usize>(result), dtoa_buf, size);

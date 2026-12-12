@@ -48,6 +48,10 @@ import {
   ExportsWalker
 } from "./util";
 
+import {
+  buildGCBindings
+} from "../gc/bindings";
+
 // Limitations
 //
 // - Instrumented globals are no longer WebAssembly.Global, hence cannot be
@@ -518,6 +522,9 @@ export class JSBuilder extends ExportsWalker {
   }
 
   build(): string {
+    if (this.program.options.isGC) {
+      return buildGCBindings(this.program, this.esm);
+    }
     let exports = this.exports;
     let moduleImports = this.program.moduleImports;
     let program = this.program;

@@ -1,3 +1,6 @@
+import { ObjectModel } from "./shared/objectmodel";
+import { __gc_fn_index } from "./util/gcstorage";
+
 type auto = i32;
 
 @final export abstract class Function<T> {
@@ -6,6 +9,9 @@ type auto = i32;
 
   // @ts-ignore: this on getter
   get index(this: T): u32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) {
+      return __gc_fn_index<T>(this);
+    }
     return load<u32>(changetype<usize>(this), offsetof<Function<T>>("_index"));
   }
 

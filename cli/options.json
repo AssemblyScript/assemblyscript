@@ -192,6 +192,42 @@
     "type": "s",
     "default": "incremental"
   },
+  "objectModel": {
+    "category": "Features",
+    "description": [
+      "Specifies the managed object memory model.",
+      "",
+      " linear  Linear memory objects (default)",
+      " gc      WebAssembly GC managed objects",
+      ""
+    ],
+    "type": "s",
+    "default": "linear"
+  },
+  "typedArrays": {
+    "category": "Features",
+    "description": [
+      "Specifies the TypedArray storage profile for --objectModel gc.",
+      "",
+      " default  Shared prefixed ArrayBuffer backing storage (default)",
+      " native   Native typed GC array backing storage",
+      ""
+    ],
+    "type": "s",
+    "default": "default"
+  },
+  "bindingProfile": {
+    "category": "Features",
+    "description": [
+      "Specifies the host reporting and string ABI profile for --objectModel gc.",
+      "",
+      " portable   UTF-16LE linear scratch span ABI (default)",
+      " js-string  WebAssembly JS string builtins ABI (wasm:js-string)",
+      ""
+    ],
+    "type": "s",
+    "default": "portable"
+  },
   "exportRuntime": {
     "category": "Features",
     "description": [

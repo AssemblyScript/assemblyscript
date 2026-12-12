@@ -718,6 +718,7 @@ export const {
   _BinaryenStringSliceWTFSetEnd,
 
   _BinaryenAddFunction,
+  _BinaryenAddFunctionWithHeapType,
   _BinaryenGetFunction,
   _BinaryenRemoveFunction,
   _BinaryenGetNumFunctions,

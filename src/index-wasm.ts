@@ -17,6 +17,9 @@
 import {
   Target,
   Runtime,
+  ObjectModel,
+  TypedArrayProfile,
+  BindingProfile,
   Feature
 } from "./common";
 
@@ -57,6 +60,36 @@ export function setTarget(options: Options, target: Target): void {
 
 export function setRuntime(options: Options, runtime: Runtime): void {
   options.runtime = runtime;
+}
+
+/** Linear memory object model (default). */
+export const OBJECT_MODEL_LINEAR = ObjectModel.Linear;
+/** WebAssembly GC object model. */
+export const OBJECT_MODEL_GC = ObjectModel.GC;
+
+/** Sets the `objectModel` option. */
+export function setObjectModel(options: Options, objectModel: ObjectModel): void {
+  options.setObjectModel(objectModel);
+}
+
+/** Default TypedArray profile (shared prefixed ArrayBuffer). */
+export const TYPED_ARRAYS_DEFAULT = TypedArrayProfile.Default;
+/** Native TypedArray profile (shared typed GC arrays). */
+export const TYPED_ARRAYS_NATIVE = TypedArrayProfile.Native;
+
+/** Sets the `typedArrays` option. */
+export function setTypedArrays(options: Options, typedArrays: TypedArrayProfile): void {
+  options.typedArrays = typedArrays;
+}
+
+/** Portable host reporting / string ABI profile. */
+export const BINDING_PROFILE_PORTABLE = BindingProfile.Portable;
+/** WebAssembly JS string builtins ABI profile. */
+export const BINDING_PROFILE_JS_STRING = BindingProfile.JsString;
+
+/** Sets the `bindingProfile` option. */
+export function setBindingProfile(options: Options, bindingProfile: BindingProfile): void {
+  options.bindingProfile = bindingProfile;
 }
 
 /** Sets the `noAssert` option. */

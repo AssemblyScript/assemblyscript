@@ -153,6 +153,14 @@ import {
   builtinVariables_onAccess
 } from "./builtins";
 
+import {
+  GCTypeSystem
+} from "./gc/types";
+
+import {
+  GCRuntime
+} from "./gc/runtime";
+
 // Memory manager constants
 const AL_SIZE = 16;
 const AL_MASK = AL_SIZE - 1;
@@ -436,7 +444,7 @@ export class Program extends DiagnosticEmitter {
     diagnostics: DiagnosticMessage[] | null = null
   ) {
     super(diagnostics);
-    this.module = Module.create(options.stackSize > 0, options.sizeTypeRef);
+    this.module = Module.create(options.stackSize > 0 && !options.isGC, options.sizeTypeRef);
     this.parser = new Parser(this.diagnostics, this.sources);
     this.resolver = new Resolver(this);
     let nativeFile = new File(this, Source.native);
@@ -449,6 +457,21 @@ export class Program extends DiagnosticEmitter {
 
   /** Module instance. */
   module: Module;
+  /** Lazily instantiated WasmGC type system (used when options.isGC is true). */
+  get gcTypes(): GCTypeSystem {
+    let cached = this._gcTypes;
+    if (!cached) this._gcTypes = cached = new GCTypeSystem(this);
+    return cached;
+  }
+  private _gcTypes: GCTypeSystem | null = null;
+
+  /** Lazily instantiated WasmGC runtime helper emitter (used when options.isGC is true). */
+  get gcRuntime(): GCRuntime {
+    let cached = this._gcRuntime;
+    if (!cached) this._gcRuntime = cached = new GCRuntime(this, this.gcTypes);
+    return cached;
+  }
+  private _gcRuntime: GCRuntime | null = null;
   /** Parser instance. */
   parser!: Parser;
   /** Resolver instance. */
@@ -1037,6 +1060,12 @@ export class Program extends DiagnosticEmitter {
       i64_new(options.isWasm64 ? Target.Wasm64 : Target.Wasm32));
     this.registerConstantInteger(CommonNames.ASC_RUNTIME, Type.i32,
       i64_new(options.runtime));
+    this.registerConstantInteger(CommonNames.ASC_OBJECT_MODEL, Type.i32,
+      i64_new(options.objectModel));
+    this.registerConstantInteger(CommonNames.ASC_TYPED_ARRAYS, Type.i32,
+      i64_new(options.typedArrays));
+    this.registerConstantInteger(CommonNames.ASC_BINDING_PROFILE, Type.i32,
+      i64_new(options.bindingProfile));
     this.registerConstantInteger(CommonNames.ASC_NO_ASSERT, Type.bool,
       i64_new(options.noAssert ? 1 : 0, 0));
     this.registerConstantInteger(CommonNames.ASC_MEMORY_BASE, Type.i32,
@@ -4488,6 +4517,7 @@ export class Class extends TypedElement {
     this.setType(type);
 
     if (!this.hasDecorator(DecoratorFlags.Unmanaged)) {
+      if (program.options.isGC) type.flags |= TypeFlags.WasmGC;
       let id = program.nextClassId++;
       this._id = id;
       program.managedClasses.set(id, this);

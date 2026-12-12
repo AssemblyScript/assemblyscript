@@ -169,6 +169,9 @@ export namespace CommonNames {
   // constants
   export const ASC_TARGET = "ASC_TARGET";
   export const ASC_RUNTIME = "ASC_RUNTIME";
+  export const ASC_OBJECT_MODEL = "ASC_OBJECT_MODEL";
+  export const ASC_TYPED_ARRAYS = "ASC_TYPED_ARRAYS";
+  export const ASC_BINDING_PROFILE = "ASC_BINDING_PROFILE";
   export const ASC_NO_ASSERT = "ASC_NO_ASSERT";
   export const ASC_MEMORY_BASE = "ASC_MEMORY_BASE";
   export const ASC_TABLE_BASE = "ASC_TABLE_BASE";
@@ -276,4 +279,5 @@ export namespace CommonNames {
 export { Feature, featureToString } from "../std/assembly/shared/feature";
 export { Target } from "../std/assembly/shared/target";
 export { Runtime } from "../std/assembly/shared/runtime";
+export { ObjectModel, TypedArrayProfile, BindingProfile } from "../std/assembly/shared/objectmodel";
 export { Typeinfo, TypeinfoFlags } from "../std/assembly/shared/typeinfo";

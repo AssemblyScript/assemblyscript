@@ -1778,7 +1778,7 @@ export class Module {
         }
       }
       let singleType = getExpressionType(single);
-      if (singleType != TypeRef.Unreachable && singleType != type) {
+      if (singleType != TypeRef.Unreachable && !isTypeSubType(singleType, type)) {
         // can happen when there was a diagnostic prior
         return this.unreachable();
       }
@@ -1940,6 +1940,42 @@ export class Module {
     return this.call_indirect(tableName, index, operands, params, results, true);
   }
 
+  /** Calls a function reference directly via `call_ref` / `return_call_ref`. */
+  call_ref(
+    target: ExpressionRef,
+    operands: ExpressionRef[] | null,
+    returnType: TypeRef,
+    isReturn: bool = false
+  ): ExpressionRef {
+    let cArr = allocPtrArray(operands);
+    let ret = binaryen._BinaryenCallRef(
+      this.ref, target, cArr, operands ? operands.length : 0, returnType, isReturn
+    );
+    binaryen._free(cArr);
+    return ret;
+  }
+
+  /**
+   * Performs an indirect call through a function table using an explicit
+   * declared function heap type (supporting WasmGC function subtyping).
+   * Lowers to `call_ref(ref.cast (ref $sig) (table.get $table idx))`, which
+   * preserves operand-before-index evaluation order and trap semantics.
+   */
+  call_indirect_with_heap_type(
+    tableName: string | null,
+    index: ExpressionRef,
+    operands: ExpressionRef[] | null,
+    sigHeapType: HeapTypeRef,
+    returnType: TypeRef,
+    isReturn: bool = false
+  ): ExpressionRef {
+    let tblName = tableName != null ? tableName : CommonNames.DefaultTable;
+    let funcRef = this.table_get(tblName, index, TypeRef.Funcref);
+    let castType = binaryen._BinaryenTypeFromHeapType(sigHeapType, false);
+    let typedFunc = this.ref_cast(funcRef, castType);
+    return this.call_ref(typedFunc, operands, returnType, isReturn);
+  }
+
   unreachable(): ExpressionRef {
     return binaryen._BinaryenUnreachable(this.ref);
   }
@@ -1966,6 +2002,11 @@ export class Module {
   ): ExpressionRef {
     let cStr = this.allocStringCached(name);
     return binaryen._BinaryenMemoryFill(this.ref, dest, value, size, cStr);
+  }
+
+  data_drop(segmentName: string): ExpressionRef {
+    let cStr = this.allocStringCached(segmentName);
+    return binaryen._BinaryenDataDrop(this.ref, cStr);
   }
 
   // exception handling
@@ -2149,6 +2190,152 @@ export class Module {
     return binaryen._BinaryenI31Get(this.ref, expr, signed);
   }
 
+  ref_test(
+    ref: ExpressionRef,
+    castType: TypeRef
+  ): ExpressionRef {
+    return binaryen._BinaryenRefTest(this.ref, ref, castType);
+  }
+
+  ref_cast(
+    ref: ExpressionRef,
+    intendedType: TypeRef
+  ): ExpressionRef {
+    return binaryen._BinaryenRefCast(this.ref, ref, intendedType);
+  }
+
+  br_on(
+    op: BrOnOp,
+    name: string,
+    ref: ExpressionRef,
+    castType: TypeRef = TypeRef.None
+  ): ExpressionRef {
+    let cStr = this.allocStringCached(name);
+    return binaryen._BinaryenBrOn(this.ref, op, cStr, ref, castType);
+  }
+
+  ref_as_any_convert_extern(expr: ExpressionRef): ExpressionRef {
+    return binaryen._BinaryenRefAs(this.ref, RefAsOp.AnyConvertExtern, expr);
+  }
+
+  ref_as_extern_convert_any(expr: ExpressionRef): ExpressionRef {
+    return binaryen._BinaryenRefAs(this.ref, RefAsOp.ExternConvertAny, expr);
+  }
+
+  struct_new(
+    type: HeapTypeRef,
+    operands: ExpressionRef[] | null
+  ): ExpressionRef {
+    let cArr = allocPtrArray(operands);
+    let ret = binaryen._BinaryenStructNew(this.ref, cArr, operands ? operands.length : 0, type);
+    binaryen._free(cArr);
+    return ret;
+  }
+
+  struct_get(
+    index: Index,
+    ref: ExpressionRef,
+    type: TypeRef,
+    signed: bool = false
+  ): ExpressionRef {
+    return binaryen._BinaryenStructGet(this.ref, index, ref, type, signed);
+  }
+
+  struct_set(
+    index: Index,
+    ref: ExpressionRef,
+    value: ExpressionRef
+  ): ExpressionRef {
+    return binaryen._BinaryenStructSet(this.ref, index, ref, value);
+  }
+
+  array_new(
+    type: HeapTypeRef,
+    size: ExpressionRef,
+    init: ExpressionRef = 0
+  ): ExpressionRef {
+    return binaryen._BinaryenArrayNew(this.ref, type, size, init);
+  }
+
+  array_new_fixed(
+    type: HeapTypeRef,
+    values: ExpressionRef[] | null
+  ): ExpressionRef {
+    let cArr = allocPtrArray(values);
+    let ret = binaryen._BinaryenArrayNewFixed(this.ref, type, cArr, values ? values.length : 0);
+    binaryen._free(cArr);
+    return ret;
+  }
+
+  array_new_data(
+    type: HeapTypeRef,
+    segmentName: string,
+    offset: ExpressionRef,
+    size: ExpressionRef
+  ): ExpressionRef {
+    let cStr = this.allocStringCached(segmentName);
+    return binaryen._BinaryenArrayNewData(this.ref, type, cStr, offset, size);
+  }
+
+  array_get(
+    ref: ExpressionRef,
+    index: ExpressionRef,
+    type: TypeRef,
+    signed: bool = false
+  ): ExpressionRef {
+    return binaryen._BinaryenArrayGet(this.ref, ref, index, type, signed);
+  }
+
+  array_set(
+    ref: ExpressionRef,
+    index: ExpressionRef,
+    value: ExpressionRef
+  ): ExpressionRef {
+    return binaryen._BinaryenArraySet(this.ref, ref, index, value);
+  }
+
+  array_len(ref: ExpressionRef): ExpressionRef {
+    return binaryen._BinaryenArrayLen(this.ref, ref);
+  }
+
+  array_fill(
+    ref: ExpressionRef,
+    index: ExpressionRef,
+    value: ExpressionRef,
+    size: ExpressionRef
+  ): ExpressionRef {
+    return binaryen._BinaryenArrayFill(this.ref, ref, index, value, size);
+  }
+
+  array_copy(
+    destRef: ExpressionRef,
+    destIndex: ExpressionRef,
+    srcRef: ExpressionRef,
+    srcIndex: ExpressionRef,
+    length: ExpressionRef
+  ): ExpressionRef {
+    return binaryen._BinaryenArrayCopy(this.ref, destRef, destIndex, srcRef, srcIndex, length);
+  }
+
+  array_init_data(
+    segmentName: string,
+    ref: ExpressionRef,
+    index: ExpressionRef,
+    offset: ExpressionRef,
+    size: ExpressionRef
+  ): ExpressionRef {
+    let cStr = this.allocStringCached(segmentName);
+    return binaryen._BinaryenArrayInitData(this.ref, cStr, ref, index, offset, size);
+  }
+
+  setTypeName(heapType: HeapTypeRef, name: string): void {
+    binaryen._BinaryenModuleSetTypeName(this.ref, heapType, this.allocStringCached(name));
+  }
+
+  setFieldName(heapType: HeapTypeRef, index: Index, name: string): void {
+    binaryen._BinaryenModuleSetFieldName(this.ref, heapType, index, this.allocStringCached(name));
+  }
+
   // globals
 
   addGlobal(
@@ -2224,6 +2411,34 @@ export class Module {
     );
     binaryen._free(cArr);
     return ret;
+  }
+
+  addFunctionWithHeapType(
+    name: string,
+    heapType: HeapTypeRef,
+    varTypes: TypeRef[] | null,
+    body: ExpressionRef
+  ): FunctionRef {
+    let cStr = this.allocStringCached(name);
+    let cArr = allocPtrArray(varTypes);
+    let ret = binaryen._BinaryenAddFunctionWithHeapType(
+      this.ref,
+      cStr,
+      heapType,
+      cArr,
+      varTypes ? varTypes.length : 0,
+      body
+    );
+    binaryen._free(cArr);
+    return ret;
+  }
+
+  setFunctionType(func: FunctionRef, heapType: HeapTypeRef): void {
+    binaryen._BinaryenFunctionSetType(func, heapType);
+  }
+
+  getFunctionType(func: FunctionRef): HeapTypeRef {
+    return binaryen._BinaryenFunctionGetType(func);
   }
 
   setLocalName(funcRef: FunctionRef, index: u32, name: string): void {
@@ -2455,6 +2670,20 @@ export class Module {
     for (let i = k - 1; i >= 0; --i) {
       binaryen._free(unchecked(segs[i]));
     }
+  }
+
+  addDataSegment(
+    segmentName: string,
+    memoryName: string | null,
+    passive: bool,
+    offset: ExpressionRef,
+    data: Uint8Array
+  ): void {
+    let cSegName = this.allocStringCached(segmentName);
+    let cMemName = this.allocStringCached(memoryName);
+    let cData = allocU8Array(data);
+    binaryen._BinaryenAddDataSegment(this.ref, cSegName, cMemName, passive, offset, cData, data.length);
+    binaryen._free(cData);
   }
 
   // table
@@ -3055,11 +3284,22 @@ export class Module {
     maxDepth: i32 = 50,
     maxLoopIterations: i32 = 1
   ): ExpressionRef {
+    let exprType = getExpressionType(expr);
+    if (
+      exprType != TypeRef.I32 &&
+      exprType != TypeRef.I64 &&
+      exprType != TypeRef.F32 &&
+      exprType != TypeRef.F64 &&
+      exprType != TypeRef.V128 &&
+      exprType != TypeRef.Externref &&
+      exprType != TypeRef.Funcref
+    ) {
+      return 0;
+    }
     let runner = binaryen._ExpressionRunnerCreate(this.ref, flags, maxDepth, maxLoopIterations);
     let precomp = binaryen._ExpressionRunnerRunAndDispose(runner, expr);
     if (precomp) {
-      if (!this.isConstExpression(precomp)) return 0;
-      assert(getExpressionType(precomp) == getExpressionType(expr));
+      if (!this.isConstExpression(precomp) || getExpressionType(precomp) != exprType) return 0;
     }
     return precomp;
   }
@@ -3145,6 +3385,38 @@ export function isNullableType(type: TypeRef): bool {
   return binaryen._BinaryenTypeIsNullable(type);
 }
 
+export function typeFromHeapType(heapType: HeapTypeRef, nullable: bool): TypeRef {
+  return binaryen._BinaryenTypeFromHeapType(heapType, nullable);
+}
+
+export function typeGetHeapType(type: TypeRef): HeapTypeRef {
+  return binaryen._BinaryenTypeGetHeapType(type);
+}
+
+function isSingleReferenceType(type: TypeRef): bool {
+  if (
+    type == TypeRef.None ||
+    type == TypeRef.Unreachable ||
+    type == TypeRef.I32 ||
+    type == TypeRef.I64 ||
+    type == TypeRef.F32 ||
+    type == TypeRef.F64 ||
+    type == TypeRef.V128
+  ) {
+    return false;
+  }
+  return binaryen._BinaryenTypeArity(type) == 1;
+}
+
+export function isTypeSubType(left: TypeRef, right: TypeRef): bool {
+  if (left == right || left == TypeRef.Unreachable) return true;
+  if (isSingleReferenceType(left) && isSingleReferenceType(right)) {
+    if (isNullableType(left) && !isNullableType(right)) return false;
+    return binaryen._BinaryenHeapTypeIsSubType(typeGetHeapType(left), typeGetHeapType(right));
+  }
+  return false;
+}
+
 // expressions
 
 export function getExpressionId(expr: ExpressionRef): ExpressionId {
@@ -3199,7 +3471,9 @@ export function getConstValueV128(expr: ExpressionRef): Uint8Array {
 }
 
 export function isConstZero(expr: ExpressionRef): bool {
-  if (getExpressionId(expr) != ExpressionId.Const) return false;
+  let id = getExpressionId(expr);
+  if (id == ExpressionId.RefNull) return true;
+  if (id != ExpressionId.Const) return false;
   let type = getExpressionType(expr);
   if (type == TypeRef.I32) return getConstValueI32(expr) == 0;
   if (type == TypeRef.I64) return (getConstValueI64Low(expr) | getConstValueI64High(expr)) == 0;
@@ -3208,8 +3482,22 @@ export function isConstZero(expr: ExpressionRef): bool {
   return false;
 }
 
+export function getRefIsNullValue(expr: ExpressionRef): ExpressionRef {
+  return binaryen._BinaryenRefIsNullGetValue(expr);
+}
+
+export function getRefEqLeft(expr: ExpressionRef): ExpressionRef {
+  return binaryen._BinaryenRefEqGetLeft(expr);
+}
+
+export function getRefEqRight(expr: ExpressionRef): ExpressionRef {
+  return binaryen._BinaryenRefEqGetRight(expr);
+}
+
 export function isConstNonZero(expr: ExpressionRef): bool {
-  if (getExpressionId(expr) != ExpressionId.Const) return false;
+  let id = getExpressionId(expr);
+  if (id == ExpressionId.RefFunc) return true;
+  if (id != ExpressionId.Const) return false;
   let type = getExpressionType(expr);
   if (type == TypeRef.I32) return getConstValueI32(expr) != 0;
   if (type == TypeRef.I64) return (getConstValueI64Low(expr) | getConstValueI64High(expr)) != 0;
@@ -3653,7 +3941,7 @@ export function mustPreserveSideEffects(expr: ExpressionRef, module: ModuleRef):
 // helpers
 // can't do stack allocation here: STACKTOP is a global in WASM but a hidden variable in asm.js
 
-function allocU8Array(u8s: Uint8Array | null): usize {
+export function allocU8Array(u8s: Uint8Array | null): usize {
   if (!u8s) return 0;
   let len = u8s.length;
   let ptr = binaryen._malloc(len);
@@ -3676,7 +3964,7 @@ function allocI32Array(i32s: i32[] | null): usize {
   return ptr;
 }
 
-function allocU32Array(u32s: u32[] | null): usize {
+export function allocU32Array(u32s: u32[] | null): usize {
   if (!u32s) return 0;
   let len = u32s.length;
   let ptr = binaryen._malloc(len << 2);

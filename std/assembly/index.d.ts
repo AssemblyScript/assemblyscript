@@ -86,6 +86,12 @@ declare type stringview_iter = ref_stringview_iter | null;
 declare const ASC_TARGET: i32;
 /** Runtime type. 0 = Stub, 1 = Minimal, 2 = Incremental. */
 declare const ASC_RUNTIME: i32;
+/** Object model. 0 = Linear, 1 = GC. */
+declare const ASC_OBJECT_MODEL: i32;
+/** TypedArray profile in GC mode. 0 = Default, 1 = Native. */
+declare const ASC_TYPED_ARRAYS: i32;
+/** Binding/reporting profile in GC mode. 0 = Portable, 1 = JsString. */
+declare const ASC_BINDING_PROFILE: i32;
 /** Provided noAssert option. */
 declare const ASC_NO_ASSERT: bool;
 /** Provided memoryBase option. */
@@ -2711,3 +2717,54 @@ declare namespace external {
 
 /** Annotates a global for lazy compilation. */
 declare function lazy(...args: any[]): any;
+
+// WasmGC object model enums & explicit linear buffers
+
+/** Managed object memory model (`ASC_OBJECT_MODEL`). */
+declare const enum ObjectModel {
+  Linear = 0,
+  GC = 1
+}
+
+/** TypedArray backing storage profile for `--objectModel gc` (`ASC_TYPED_ARRAYS`). */
+declare const enum TypedArrayProfile {
+  Default = 0,
+  Native = 1
+}
+
+/** Host reporting and string interop profile for `--objectModel gc` (`ASC_BINDING_PROFILE`). */
+declare const enum BindingProfile {
+  Portable = 0,
+  JsString = 1
+}
+
+/** Explicit linear-memory buffer with owned or borrowed lifetime and deterministic invalidation. */
+declare class LinearBuffer {
+  constructor(byteLength: i32);
+  static borrow(address: usize, byteLength: i32): LinearBuffer;
+  static fromArrayBuffer(src: ArrayBuffer): LinearBuffer;
+  readonly address: usize;
+  readonly ptr: usize;
+  readonly byteLength: i32;
+  readonly isOwned: bool;
+  readonly isDetached: bool;
+  readonly generation: u32;
+  free(): void;
+  resize(newByteLength: i32): void;
+  load<T extends number>(byteOffset: i32): T;
+  store<T extends number>(byteOffset: i32, value: T): void;
+  copyFromArrayBuffer(src: ArrayBuffer, srcByteOffset?: i32, dstByteOffset?: i32, byteLength?: i32): void;
+  copyToArrayBuffer(dst: ArrayBuffer, dstByteOffset?: i32, srcByteOffset?: i32, byteLength?: i32): void;
+  toArrayBuffer(): ArrayBuffer;
+}
+
+/** Arena allocator backed by an owned LinearBuffer slab. */
+declare class LinearArena {
+  constructor(capacityBytes: i32);
+  readonly capacity: i32;
+  readonly usedBytes: i32;
+  readonly isDetached: bool;
+  alloc(byteLength: i32): LinearBuffer;
+  reset(): void;
+  free(): void;
+}

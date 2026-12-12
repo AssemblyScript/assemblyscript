@@ -45,6 +45,7 @@ export class TSDBuilder extends ExportsWalker {
   private sb: string[] = [];
   private indentLevel: i32 = 0;
   private seenObjectTypes: Map<Class,string> = new Map();
+  private seenGCBrands: Set<u32> = new Set();
   private deferredTypings: string[] = new Array();
 
   /** Constructs a new TypeScript definitions builder. */
@@ -260,6 +261,25 @@ export class TSDBuilder extends ExportsWalker {
   }
 
   toTypeScriptType(type: Type, mode: Mode): string {
+    if (this.program.options.isGC && type.isManaged) {
+      let clazz = type.classReference;
+      let base: string;
+      if (clazz && clazz.extendsPrototype(this.program.stringInstance.prototype)) {
+        base = "string";
+      } else if (clazz) {
+        let seenObjectTypes = this.seenObjectTypes;
+        if (seenObjectTypes.has(clazz)) {
+          base = assert(seenObjectTypes.get(clazz));
+        } else {
+          base = `__Internref${clazz.id}`;
+          seenObjectTypes.set(clazz, base);
+          this.deferredTypings.push(this.makeInternrefType(clazz));
+        }
+      } else {
+        base = "object";
+      }
+      return type.is(TypeFlags.Nullable) ? `${base} | null` : base;
+    }
     if (type.isInternalReference) {
       const sb = new Array<string>();
       const clazz = assert(type.getClassOrWrapper(this.program));
@@ -392,6 +412,47 @@ export class TSDBuilder extends ExportsWalker {
     sb.push("/** ");
     sb.push(clazz.internalName);
     sb.push(" */\n");
+    if (this.program.options.isGC) {
+      // Collect nominal brands for this class, all superclasses, and all transitively implemented interfaces.
+      // Use unique-symbol phantom properties on an interface (not `extends Number` or `private` fields)
+      // so subclasses and interface implementers are assignable under `tsc --strict` while unrelated
+      // classes and primitive numbers are rejected.
+      let queue = new Array<Class>();
+      let seen = new Set<u32>();
+      let brandIds = new Array<u32>();
+      queue.push(clazz);
+      for (let qi = 0; qi < queue.length; ++qi) {
+        let cur = unchecked(queue[qi]);
+        if (seen.has(cur.id)) continue;
+        seen.add(cur.id);
+        brandIds.push(cur.id);
+        let curBase = cur.base;
+        if (curBase) queue.push(curBase);
+        let ifaces = cur.interfaces;
+        if (ifaces) {
+          for (let _values = Set_values(ifaces), j = 0, jl = _values.length; j < jl; ++j) {
+            queue.push(unchecked(_values[j]));
+          }
+        }
+      }
+      for (let i = 0, k = brandIds.length; i < k; ++i) {
+        let id = unchecked(brandIds[i]);
+        if (!this.seenGCBrands.has(id)) {
+          this.seenGCBrands.add(id);
+          this.deferredTypings.push(`declare const __brand${id}: unique symbol;\n`);
+        }
+      }
+      sb.push("interface __Internref");
+      sb.push(clazz.id.toString());
+      sb.push(" {\n");
+      for (let i = 0, k = brandIds.length; i < k; ++i) {
+        sb.push("  readonly [__brand");
+        sb.push(unchecked(brandIds[i]).toString());
+        sb.push("]: true;\n");
+      }
+      sb.push("}\n");
+      return sb.join("");
+    }
     sb.push("declare class __Internref");
     sb.push(clazz.id.toString());
     sb.push(" extends Number {\n");

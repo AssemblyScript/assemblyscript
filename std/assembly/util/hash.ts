@@ -1,7 +1,12 @@
+import { ObjectModel } from "shared/objectmodel";
+import { __gc_identity_hash } from "./gcstorage";
+import { gcHashStr } from "./gcmap";
+
 export function HASH<T>(key: T): u32 {
   if (isString<T>()) {
     return hashStr(changetype<string>(key));
   } else if (isReference<T>()) {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC && isManaged<T>()) return __gc_identity_hash<T>(key);
     if (sizeof<T>() == 4) return hash32(changetype<u32>(key));
     if (sizeof<T>() == 8) return hash64(changetype<u64>(key));
   } else if (isFloat<T>()) {
@@ -69,6 +74,7 @@ function mix(h: u32, key: u32): u32 {
 // @ts-ignore: decorator
 @inline
 function hashStr(key: string): u32 {
+  if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcHashStr(key);
   if (changetype<usize>(key) == 0) return XXH32_SEED;
 
   let h: u32 = key.length << 1;

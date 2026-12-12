@@ -69,6 +69,9 @@ import {
   getLocalSetIndex,
   getIfCondition,
   getUnaryValue,
+  getRefIsNullValue,
+  getRefEqLeft,
+  getRefEqRight,
   getCallOperandAt,
   getCallOperandCount,
   isConstZero,
@@ -1029,6 +1032,20 @@ export class Flow {
         }
         break;
       }
+      case ExpressionId.RefIsNull: {
+        this.inheritNonnullIfFalse(getRefIsNullValue(expr), iff);
+        break;
+      }
+      case ExpressionId.RefEq: {
+        let left = getRefEqLeft(expr);
+        let right = getRefEqRight(expr);
+        if (isConstZero(left)) {
+          this.inheritNonnullIfFalse(right, iff);
+        } else if (isConstZero(right)) {
+          this.inheritNonnullIfFalse(left, iff);
+        }
+        break;
+      }
       case ExpressionId.Binary: {
         switch (getBinaryOp(expr)) {
           case BinaryOp.EqI32:
@@ -1105,6 +1122,20 @@ export class Flow {
             this.inheritNonnullIfTrue(getUnaryValue(expr), iff); // !value -> value must have been true
             break;
           }
+        }
+        break;
+      }
+      case ExpressionId.RefIsNull: {
+        this.inheritNonnullIfTrue(getRefIsNullValue(expr), iff);
+        break;
+      }
+      case ExpressionId.RefEq: {
+        let left = getRefEqLeft(expr);
+        let right = getRefEqRight(expr);
+        if (isConstZero(left)) {
+          this.inheritNonnullIfTrue(right, iff);
+        } else if (isConstZero(right)) {
+          this.inheritNonnullIfTrue(left, iff);
         }
         break;
       }

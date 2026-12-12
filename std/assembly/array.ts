@@ -2,9 +2,19 @@
 
 import { BLOCK_MAXSIZE } from "./rt/common";
 import { Runtime } from "shared/runtime";
+import { ObjectModel } from "shared/objectmodel";
 import { COMPARATOR, SORT } from "./util/sort";
 import { REVERSE, FILL } from "./util/bytes";
 import { joinBooleanArray, joinIntegerArray, joinFloatArray, joinStringArray, joinReferenceArray } from "./util/string";
+import { joinIndexed } from "./util/gcstring";
+import { __gc_is_null, __gc_arr_len, __gc_arr_get } from "./util/gcstorage";
+import {
+  gcArrInit, gcArrSetLen, gcArrGet, gcArrSet, gcArrAt, gcArrFill,
+  gcArrIncludes, gcArrIndexOf, gcArrLastIndexOf, gcArrPush, gcArrConcat,
+  gcArrCopyWithin, gcArrPop, gcArrShift, gcArrUnshift, gcArrSlice, gcArrSplice,
+  gcArrReverse, gcArrSort, gcArrEvery, gcArrSome, gcArrFindIndex, gcArrFindLastIndex,
+  gcArrForEach, gcArrMap, gcArrFilter, gcArrReduce, gcArrReduceRight, gcArrFlat
+} from "./util/gcarray";
 import { idof, isArray as builtin_isArray } from "./builtins";
 import { E_INDEXOUTOFRANGE, E_INVALIDLENGTH, E_EMPTYARRAY, E_HOLEYARRAY } from "./util/error";
 
@@ -56,6 +66,7 @@ export class Array<T> {
   private length_: i32;
 
   static isArray<U>(value: U): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return isReference<U>() ? !__gc_is_null<U>(value) && builtin_isArray(value) : false;
     return isReference<U>() ? changetype<usize>(value) != 0 && builtin_isArray(value) : false;
   }
 
@@ -67,6 +78,7 @@ export class Array<T> {
   }
 
   constructor(length: i32 = 0) {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcArrInit<T>(this, length); return this; }
     if (<u32>length > <u32>BLOCK_MAXSIZE >>> alignof<T>()) throw new RangeError(E_INVALIDLENGTH);
     // reserve capacity for at least MIN_SIZE elements
     let bufferSize = max(<usize>length, MIN_SIZE) << alignof<T>();
@@ -81,15 +93,18 @@ export class Array<T> {
   }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_arr_len<T>(this);
     return this.length_;
   }
 
   set length(newLength: i32) {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcArrSetLen<T>(this, newLength); return; }
     ensureCapacity(changetype<usize>(this), newLength, alignof<T>(), false);
     this.length_ = newLength;
   }
 
   every(fn: (value: T, index: i32, array: Array<T>) => bool): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrEvery<T>(this, fn);
     for (let i = 0, len = this.length_; i < min(len, this.length_); ++i) {
       if (!fn(load<T>(this.dataStart + (<usize>i << alignof<T>())), i, this)) return false;
     }
@@ -97,6 +112,7 @@ export class Array<T> {
   }
 
   findIndex(fn: (value: T, index: i32, array: Array<T>) => bool): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrFindIndex<T>(this, fn);
     for (let i = 0, len = this.length_; i < min(len, this.length_); ++i) {
       if (fn(load<T>(this.dataStart + (<usize>i << alignof<T>())), i, this)) return i;
     }
@@ -104,6 +120,7 @@ export class Array<T> {
   }
 
   findLastIndex(fn: (value: T, index: i32, array: Array<T>) => bool): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrFindLastIndex<T>(this, fn);
     for (let i = this.length_ - 1; i >= 0; --i) {
       if (fn(load<T>(this.dataStart + (<usize>i << alignof<T>())), i, this)) return i;
     }
@@ -111,6 +128,7 @@ export class Array<T> {
   }
 
   @operator("[]") private __get(index: i32): T {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrGet<T>(this, index);
     if (<u32>index >= <u32>this.length_) throw new RangeError(E_INDEXOUTOFRANGE);
     let value = load<T>(this.dataStart + (<usize>index << alignof<T>()));
     if (isReference<T>()) {
@@ -122,10 +140,12 @@ export class Array<T> {
   }
 
   @unsafe @operator("{}") private __uget(index: i32): T {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_arr_get<T>(this, index);
     return load<T>(this.dataStart + (<usize>index << alignof<T>()));
   }
 
   @operator("[]=") private __set(index: i32, value: T): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcArrSet<T>(this, index, value); return; }
     if (<u32>index >= <u32>this.length_) {
       if (index < 0) throw new RangeError(E_INDEXOUTOFRANGE);
       ensureCapacity(changetype<usize>(this), index + 1, alignof<T>());
@@ -138,6 +158,7 @@ export class Array<T> {
   }
 
   at(index: i32): T {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrAt<T>(this, index);
     let len = this.length_;
     index += select(0, len, index >= 0);
     if (<u32>index >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
@@ -151,6 +172,7 @@ export class Array<T> {
   }
 
   fill(value: T, start: i32 = 0, end: i32 = i32.MAX_VALUE): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrFill<T>(this, value, start, end);
     if (isManaged<T>()) {
       FILL<usize>(this.dataStart, this.length_, changetype<usize>(value), start, end);
       __link(changetype<usize>(this), changetype<usize>(value), false);
@@ -161,6 +183,7 @@ export class Array<T> {
   }
 
   includes(value: T, fromIndex: i32 = 0): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrIncludes<T>(this, value, fromIndex);
     if (isFloat<T>()) {
       let len = this.length_;
       if (len == 0 || fromIndex >= len) return false;
@@ -179,6 +202,7 @@ export class Array<T> {
   }
 
   indexOf(value: T, fromIndex: i32 = 0): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrIndexOf<T>(this, value, fromIndex);
     let len = this.length_;
     if (len == 0 || fromIndex >= len) return -1;
     if (fromIndex < 0) fromIndex = max(len + fromIndex, 0);
@@ -190,7 +214,8 @@ export class Array<T> {
     return -1;
   }
 
-  lastIndexOf(value: T, fromIndex: i32 = this.length_): i32 {
+  lastIndexOf(value: T, fromIndex: i32 = this.length): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrLastIndexOf<T>(this, value, fromIndex);
     let len = this.length_;
     if (len == 0) return -1;
     if (fromIndex < 0) fromIndex = len + fromIndex;
@@ -204,6 +229,7 @@ export class Array<T> {
   }
 
   push(value: T): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrPush<T>(this, value);
     let oldLen = this.length_;
     let len = oldLen + 1;
     ensureCapacity(changetype<usize>(this), len, alignof<T>());
@@ -218,6 +244,7 @@ export class Array<T> {
   }
 
   concat(other: Array<T>): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrConcat<T>(this, other);
     let thisLen = this.length_;
     let otherLen = other.length_;
     let outLen = thisLen + otherLen;
@@ -248,6 +275,7 @@ export class Array<T> {
   }
 
   copyWithin(target: i32, start: i32, end: i32 = i32.MAX_VALUE): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrCopyWithin<T>(this, target, start, end);
     let ptr = this.dataStart;
     let len = this.length_;
 
@@ -267,6 +295,7 @@ export class Array<T> {
   }
 
   pop(): T {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrPop<T>(this);
     let len = this.length_;
     if (len < 1) throw new RangeError(E_EMPTYARRAY);
     let val = load<T>(this.dataStart + (<usize>(--len) << alignof<T>()));
@@ -275,12 +304,14 @@ export class Array<T> {
   }
 
   forEach(fn: (value: T, index: i32, array: Array<T>) => void): void {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { gcArrForEach<T>(this, fn); return; }
     for (let i = 0, len = this.length_; i < min(len, this.length_); ++i) {
       fn(load<T>(this.dataStart + (<usize>i << alignof<T>())), i, this);
     }
   }
 
   map<U>(fn: (value: T, index: i32, array: Array<T>) => U): Array<U> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrMap<T, U>(this, fn);
     let len = this.length_;
     let out = changetype<Array<U>>(__newArray(len, alignof<U>(), idof<Array<U>>()));
     let outStart = out.dataStart;
@@ -295,6 +326,7 @@ export class Array<T> {
   }
 
   filter(fn: (value: T, index: i32, array: Array<T>) => bool): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrFilter<T>(this, fn);
     let result = changetype<Array<T>>(__newArray(0, alignof<T>(), idof<Array<T>>()));
     for (let i = 0, len = this.length_; i < min(len, this.length_); ++i) {
       let value = load<T>(this.dataStart + (<usize>i << alignof<T>()));
@@ -307,6 +339,7 @@ export class Array<T> {
     fn: (previousValue: U, currentValue: T, currentIndex: i32, array: Array<T>) => U,
     initialValue: U
   ): U {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrReduce<T, U>(this, fn, initialValue);
     let acc = initialValue;
     for (let i = 0, len = this.length_; i < min(len, this.length_); ++i) {
       acc = fn(acc, load<T>(this.dataStart + (<usize>i << alignof<T>())), i, this);
@@ -318,6 +351,7 @@ export class Array<T> {
     fn: (previousValue: U, currentValue: T, currentIndex: i32, array: Array<T>) => U,
     initialValue: U
   ): U {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrReduceRight<T, U>(this, fn, initialValue);
     let acc = initialValue;
     for (let i = this.length_ - 1; i >= 0; --i) {
       acc = fn(acc, load<T>(this.dataStart + (<usize>i << alignof<T>())), i, this);
@@ -326,6 +360,7 @@ export class Array<T> {
   }
 
   shift(): T {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrShift<T>(this);
     let len = this.length_;
     if (len < 1) throw new RangeError(E_EMPTYARRAY);
     let base = this.dataStart;
@@ -347,6 +382,7 @@ export class Array<T> {
   }
 
   some(fn: (value: T, index: i32, array: Array<T>) => bool): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrSome<T>(this, fn);
     for (let i = 0, len = this.length_; i < min(len, this.length_); ++i) {
       if (fn(load<T>(this.dataStart + (<usize>i << alignof<T>())), i, this)) return true;
     }
@@ -354,6 +390,7 @@ export class Array<T> {
   }
 
   unshift(value: T): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrUnshift<T>(this, value);
     let len = this.length_ + 1;
     ensureCapacity(changetype<usize>(this), len, alignof<T>());
     let ptr = this.dataStart;
@@ -371,6 +408,7 @@ export class Array<T> {
   }
 
   slice(start: i32 = 0, end: i32 = i32.MAX_VALUE): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrSlice<T>(this, start, end);
     let len = this.length_;
     start = start < 0 ? max(start + len, 0) : min(start, len);
     end   = end   < 0 ? max(end   + len, 0) : min(end  , len);
@@ -394,6 +432,7 @@ export class Array<T> {
   }
 
   splice(start: i32, deleteCount: i32 = i32.MAX_VALUE): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrSplice<T>(this, start, deleteCount);
     let len = this.length_;
     start       = start < 0 ? max<i32>(len + start, 0) : min<i32>(start, len);
     deleteCount = max<i32>(min<i32>(deleteCount, len - start), 0);
@@ -419,16 +458,19 @@ export class Array<T> {
   }
 
   reverse(): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrReverse<T>(this);
     REVERSE<T>(this.dataStart, this.length_);
     return this;
   }
 
   sort(comparator: (a: T, b: T) => i32 = COMPARATOR<T>()): Array<T> {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrSort<T>(this, comparator);
     SORT<T>(this.dataStart, this.length_, comparator);
     return this;
   }
 
   join(separator: string = ","): string {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return joinIndexed<Array<T>, T>(this, __gc_arr_len<T>(this), separator);
     let ptr = this.dataStart;
     let len = this.length_;
     if (isBoolean<T>())   return joinBooleanArray(ptr, len, separator);
@@ -448,6 +490,7 @@ export class Array<T> {
     if (!isArray<T>()) {
       ERROR("Cannot call flat() on Array<T> where T is not an Array.");
     }
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcArrFlat<T>(this);
     // Get the length and data start values
     let ptr = this.dataStart;
     let len = this.length_;

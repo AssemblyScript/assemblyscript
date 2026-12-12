@@ -1,17 +1,27 @@
 /// <reference path="./rt/index.d.ts" />
 
 import { OBJECT, BLOCK_MAXSIZE, TOTAL_OVERHEAD } from "./rt/common";
+import { ObjectModel } from "shared/objectmodel";
 import { compareImpl, strtol, strtod, isSpace, isAscii, isFinalSigma, toLower8, toUpper8 } from "./util/string";
 import { SPECIALS_UPPER, casemap, bsearch } from "./util/casemap";
 import { E_INDEXOUTOFRANGE, E_INVALIDLENGTH, E_UNPAIRED_SURROGATE } from "./util/error";
 import { idof } from "./builtins";
 import { Array } from "./array";
+import { __gc_is_null, __gc_ref_eq, __gc_str_len, __gc_str_get } from "./util/gcstorage";
+import {
+  gcStrFromCharCode, gcStrFromCharCodes, gcStrFromCodePoint, gcStrCharAt,
+  gcStrCodePointAt, gcStrConcat, gcStrEq, gcStrSliceCopy, gcStrTrim,
+  gcStrTrimStart, gcStrTrimEnd, gcStrPadStart, gcStrPadEnd, gcStrRepeat,
+  gcStrReplaceAt, gcStrReplaceAll, gcStrSplit, gcStrToLowerCase, gcStrToUpperCase,
+  gcUtf8ByteLength, gcUtf8Encode, gcUtf8Decode, gcUtf8DecodeUnsafe, gcUtf16Encode, gcUtf16Decode, gcUtf16DecodeUnsafe
+} from "./util/gcstring";
 
 @final export abstract class String {
 
   @lazy static readonly MAX_LENGTH: i32 = <i32>(BLOCK_MAXSIZE >>> alignof<u16>());
 
   static fromCharCode(unit: i32, surr: i32 = -1): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrFromCharCode(unit, surr);
     let hasSur = surr > 0;
     let out = changetype<String>(__new(2 << i32(hasSur), idof<String>()));
     store<u16>(changetype<usize>(out), <u16>unit);
@@ -20,6 +30,7 @@ import { Array } from "./array";
   }
 
   static fromCharCodes(units: Array<i32>): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrFromCharCodes(units);
     let length = units.length;
     let out = changetype<String>(__new(<usize>length << 1, idof<String>()));
     let ptr = units.dataStart;
@@ -30,6 +41,7 @@ import { Array } from "./array";
   }
 
   static fromCodePoint(code: i32): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrFromCodePoint(code);
     let hasSur = <u32>code > 0xFFFF;
     let out = changetype<String>(__new(2 << i32(hasSur), idof<String>()));
     if (!hasSur) {
@@ -48,6 +60,7 @@ import { Array } from "./array";
   @builtin static raw(parts: TemplateStringsArray, ...args: unknown[]): string { return unreachable(); }
 
   get length(): i32 {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_str_len(this);
     return changetype<OBJECT>(changetype<usize>(this) - TOTAL_OVERHEAD).rtSize >> 1;
   }
 
@@ -55,6 +68,7 @@ import { Array } from "./array";
     let len = this.length;
     pos += select(0, len, pos >= 0);
     if (<u32>pos >= <u32>len) throw new RangeError(E_INDEXOUTOFRANGE);
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrCharAt(this, pos);
     let out = __new(2, idof<String>());
     store<u16>(out, load<u16>(changetype<usize>(this) + (<usize>pos << 1)));
     return changetype<String>(out); // retains
@@ -62,6 +76,7 @@ import { Array } from "./array";
 
   @operator("[]") charAt(pos: i32): String {
     if (<u32>pos >= <u32>this.length) return changetype<String>("");
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrCharAt(this, pos);
     let out = changetype<String>(__new(2, idof<String>()));
     store<u16>(changetype<usize>(out), load<u16>(changetype<usize>(this) + (<usize>pos << 1)));
     return out;
@@ -69,12 +84,14 @@ import { Array } from "./array";
 
   charCodeAt(pos: i32): i32 {
     if (<u32>pos >= <u32>this.length) return -1; // (NaN)
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return <i32>__gc_str_get(this, pos);
     return load<u16>(changetype<usize>(this) + (<usize>pos << 1));
   }
 
   codePointAt(pos: i32): i32 {
     let len = this.length;
     if (<u32>pos >= <u32>len) return -1; // (undefined)
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrCodePointAt(this, pos, len);
     let first = <i32>load<u16>(changetype<usize>(this) + (<usize>pos << 1));
     if ((first & 0xFC00) != 0xD800 || pos + 1 == len) return first;
     let second = <i32>load<u16>(changetype<usize>(this) + (<usize>pos << 1), 2);
@@ -87,6 +104,7 @@ import { Array } from "./array";
   }
 
   concat(other: String): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrConcat(this, other);
     let thisSize: isize = this.length << 1;
     let otherSize: isize = other.length << 1;
     let outSize: usize = thisSize + otherSize;
@@ -107,6 +125,7 @@ import { Array } from "./array";
   }
 
   @operator("==") private static __eq(left: String | null, right: String | null): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrEq(left, right);
     if (changetype<usize>(left) == changetype<usize>(right)) return true;
     if (changetype<usize>(left) == 0 || changetype<usize>(right) == 0) return false;
     let leftLength = changetype<string>(left).length;
@@ -117,6 +136,7 @@ import { Array } from "./array";
 
   @operator.prefix("!")
   private static __not(str: String | null): bool {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_is_null(str) || !changetype<string>(str).length;
     return changetype<usize>(str) == 0 || !changetype<string>(str).length;
   }
 
@@ -126,7 +146,8 @@ import { Array } from "./array";
   }
 
   @operator(">") private static __gt(left: String, right: String): bool {
-    if (changetype<usize>(left) == changetype<usize>(right)) return false;
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { if (__gc_ref_eq(left, right)) return false; }
+    else if (changetype<usize>(left) == changetype<usize>(right)) return false;
     let leftLength  = left.length;
     if (!leftLength) return false;
     let rightLength = right.length;
@@ -141,7 +162,8 @@ import { Array } from "./array";
   }
 
   @operator("<") private static __lt(left: String, right: String): bool {
-    if (changetype<usize>(left) == changetype<usize>(right)) return false;
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { if (__gc_ref_eq(left, right)) return false; }
+    else if (changetype<usize>(left) == changetype<usize>(right)) return false;
     let rightLength = right.length;
     if (!rightLength) return false;
     let leftLength  = left.length;
@@ -187,7 +209,8 @@ import { Array } from "./array";
 
   // TODO: implement full locale comparison with locales and Collator options
   localeCompare(other: String): i32 {
-    if (changetype<usize>(other) == changetype<usize>(this)) return 0;
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) { if (__gc_ref_eq(other, this)) return 0; }
+    else if (changetype<usize>(other) == changetype<usize>(this)) return 0;
     let alen = this.length;
     let blen = other.length;
     // @ts-ignore: string <-> String
@@ -213,6 +236,7 @@ import { Array } from "./array";
     if (intStart < 0) intStart = max(len + intStart, 0);
     let size = min(max(end, 0), len - intStart) << 1;
     if (size <= 0) return changetype<String>("");
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrSliceCopy(this, <i32>intStart, <i32>(size >> 1));
     let out = changetype<String>(__new(size, idof<String>()));
     memory.copy(changetype<usize>(out), changetype<usize>(this) + (intStart << 1), size);
     return out;
@@ -227,12 +251,14 @@ import { Array } from "./array";
     let size = toPos - fromPos;
     if (!size) return changetype<String>("");
     if (!fromPos && toPos == len << 1) return this;
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrSliceCopy(this, <i32>(fromPos >> 1), <i32>(size >> 1));
     let out = changetype<String>(__new(size, idof<String>()));
     memory.copy(changetype<usize>(out), changetype<usize>(this) + fromPos, size);
     return out;
   }
 
   trim(): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrTrim(this);
     let len = this.length;
     let size: usize = len << 1;
     while (size && isSpace(load<u16>(changetype<usize>(this) + size - 2))) {
@@ -260,6 +286,7 @@ import { Array } from "./array";
   }
 
   trimStart(): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrTrimStart(this);
     let size = <usize>this.length << 1;
     let offset: usize = 0;
     while (offset < size && isSpace(load<u16>(changetype<usize>(this) + offset))) {
@@ -274,6 +301,7 @@ import { Array } from "./array";
   }
 
   trimEnd(): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrTrimEnd(this);
     let originalSize = <usize>this.length << 1;
     let size = originalSize;
     while (size && isSpace(load<u16>(changetype<usize>(this) + size - 2))) {
@@ -287,6 +315,7 @@ import { Array } from "./array";
   }
 
   padStart(length: i32, pad: string = " "): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrPadStart(this, length, pad);
     let thisSize = <usize>this.length << 1;
     let targetSize = <usize>length << 1;
     let padSize = <usize>pad.length << 1;
@@ -307,6 +336,7 @@ import { Array } from "./array";
   }
 
   padEnd(length: i32, pad: string = " "): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrPadEnd(this, length, pad);
     let thisSize = <usize>this.length << 1;
     let targetSize = <usize>length << 1;
     let padSize = <usize>pad.length << 1;
@@ -336,6 +366,7 @@ import { Array } from "./array";
 
     if (count == 0 || !length) return changetype<String>("");
     if (count == 1) return this;
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrRepeat(this, length, count);
     let out = changetype<String>(__new((length * count) << 1, idof<String>()));
     memory.repeat(changetype<usize>(out), changetype<usize>(this), <usize>length << 1, count);
     return out;
@@ -353,6 +384,7 @@ import { Array } from "./array";
       len -= slen;
       let olen = len + rlen;
       if (olen) {
+        if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrReplaceAt(this, <i32>index, <i32>slen, replacement, <i32>rlen, <i32>olen, <i32>(len - index));
         let out = changetype<String>(__new(olen << 1, idof<String>()));
         memory.copy(changetype<usize>(out), changetype<usize>(this), index << 1);
         memory.copy(
@@ -379,6 +411,7 @@ import { Array } from "./array";
         ? this
         : select<String>(replacement, this, search == this);
     }
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrReplaceAll(this, search, replacement);
     let replaceLen: usize = replacement.length;
     if (!searchLen) {
       if (!replaceLen) return this;
@@ -462,12 +495,14 @@ import { Array } from "./array";
     end   = end   < 0 ? max(end   + len, 0) : min(end,   len);
     len   = end - start;
     if (len <= 0) return changetype<String>("");
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrSliceCopy(this, start, len);
     let out = changetype<String>(__new(len << 1, idof<String>()));
     memory.copy(changetype<usize>(out), changetype<usize>(this) + (<usize>start << 1), <usize>len << 1);
     return out;
   }
 
   split(separator: String | null = null, limit: i32 = i32.MAX_VALUE): String[] {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrSplit(this, separator, limit);
     if (!limit) return changetype<String[]>(__newArray(0, alignof<String>(), idof<Array<String>>()));
     if (changetype<usize>(separator) == 0) return [ this ];
     let length: isize = this.length;
@@ -523,6 +558,7 @@ import { Array } from "./array";
   }
 
   toLowerCase(): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrToLowerCase(this);
     let len = <usize>this.length;
     if (!len) return this;
     let codes = changetype<String>(__new(len * 2 * 2, idof<String>()));
@@ -580,6 +616,7 @@ import { Array } from "./array";
   }
 
   toUpperCase(): String {
+    if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcStrToUpperCase(this);
     let len = <usize>this.length;
     if (!len) return this;
     let codes = changetype<String>(__new(len * 3 * 2, idof<String>()));
@@ -669,6 +706,7 @@ export namespace String {
     }
 
     export function byteLength(str: string, nullTerminated: bool = false): i32 {
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcUtf8ByteLength(str, nullTerminated);
       let strOff = changetype<usize>(str);
       let strEnd = strOff + <usize>changetype<OBJECT>(changetype<usize>(str) - TOTAL_OVERHEAD).rtSize;
       let bufLen = i32(nullTerminated);
@@ -695,6 +733,7 @@ export namespace String {
     }
 
     export function encode(str: string, nullTerminated: bool = false, errorMode: ErrorMode = ErrorMode.WTF8): ArrayBuffer {
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcUtf8Encode(str, nullTerminated, errorMode);
       let buf = changetype<ArrayBuffer>(__new(<usize>byteLength(str, nullTerminated), idof<ArrayBuffer>()));
       encodeUnsafe(changetype<usize>(str), str.length, changetype<usize>(buf), nullTerminated, errorMode);
       return buf;
@@ -759,14 +798,15 @@ export namespace String {
     }
 
     export function decode(buf: ArrayBuffer, nullTerminated: bool = false): String {
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcUtf8Decode(buf, nullTerminated);
       return decodeUnsafe(changetype<usize>(buf), buf.byteLength, nullTerminated);
     }
 
     // @ts-ignore: decorator
     @unsafe
     export function decodeUnsafe(buf: usize, len: usize, nullTerminated: bool = false): String {
-      let bufOff = buf;
-      let bufEnd = buf + len;
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcUtf8DecodeUnsafe(buf, len, nullTerminated);
+      let bufOff = buf, bufEnd = buf + len;
       assert(bufEnd >= bufOff); // guard wraparound
       let str = changetype<String>(__new(len << 1, idof<String>())); // max is one u16 char per u8 byte
       let strOff = changetype<usize>(str);
@@ -811,10 +851,12 @@ export namespace String {
   export namespace UTF16 {
 
     export function byteLength(str: string): i32 {
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) return __gc_str_len(str) << 1;
       return changetype<OBJECT>(changetype<usize>(str) - TOTAL_OVERHEAD).rtSize;
     }
 
     export function encode(str: string): ArrayBuffer {
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcUtf16Encode(str);
       let buf = changetype<ArrayBuffer>(__new(<usize>byteLength(str), idof<ArrayBuffer>()));
       encodeUnsafe(changetype<usize>(str), str.length, changetype<usize>(buf));
       return buf;
@@ -829,12 +871,14 @@ export namespace String {
     }
 
     export function decode(buf: ArrayBuffer): String {
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcUtf16Decode(buf);
       return decodeUnsafe(changetype<usize>(buf), buf.byteLength);
     }
 
     // @ts-ignore: decorator
     @unsafe
     export function decodeUnsafe(buf: usize, len: usize): String {
+      if (ASC_OBJECT_MODEL == ObjectModel.GC) return gcUtf16DecodeUnsafe(buf, len);
       let str = changetype<String>(__new(len &= ~1, idof<String>()));
       memory.copy(changetype<usize>(str), buf, len);
       return str;

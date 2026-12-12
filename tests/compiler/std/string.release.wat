@@ -1132,7 +1132,7 @@
   if
    i32.const 16048
    i32.const 16176
-   i32.const 401
+   i32.const 405
    i32.const 5
    call $~lib/builtins/abort
    unreachable
@@ -1540,7 +1540,7 @@
   if
    i32.const 16048
    i32.const 16176
-   i32.const 350
+   i32.const 352
    i32.const 5
    call $~lib/builtins/abort
    unreachable
@@ -2151,7 +2151,7 @@
   if
    i32.const 1264
    i32.const 15664
-   i32.const 114
+   i32.const 132
    i32.const 42
    call $~lib/builtins/abort
    unreachable
@@ -2174,7 +2174,7 @@
   if
    i32.const 15712
    i32.const 15664
-   i32.const 118
+   i32.const 136
    i32.const 40
    call $~lib/builtins/abort
    unreachable
@@ -2220,7 +2220,7 @@
   if
    i32.const 16048
    i32.const 16176
-   i32.const 373
+   i32.const 376
    i32.const 5
    call $~lib/builtins/abort
    unreachable
@@ -2925,7 +2925,7 @@
   if
    i32.const 16048
    i32.const 16176
-   i32.const 431
+   i32.const 436
    i32.const 5
    call $~lib/builtins/abort
    unreachable
@@ -3973,7 +3973,7 @@
   if
    i32.const 14064
    i32.const 1328
-   i32.const 334
+   i32.const 364
    i32.const 7
    call $~lib/builtins/abort
    unreachable
@@ -5395,7 +5395,7 @@
    if
     i32.const 0
     i32.const 1328
-    i32.const 39
+    i32.const 51
     i32.const 7
     call $~lib/builtins/abort
     unreachable
@@ -8475,7 +8475,7 @@
   if
    i32.const 1264
    i32.const 1328
-   i32.const 57
+   i32.const 70
    i32.const 31
    call $~lib/builtins/abort
    unreachable
@@ -10584,7 +10584,7 @@
    if
     i32.const 14064
     i32.const 15664
-    i32.const 19
+    i32.const 29
     i32.const 48
     call $~lib/builtins/abort
     unreachable

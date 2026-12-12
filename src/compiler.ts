@@ -58,8 +58,20 @@ import {
   isConstExpressionNaN,
   ensureType,
   createType,
-  getConstValueInteger
+  getConstValueInteger,
+  HeapTypeRef,
+  typeFromHeapType
 } from "./module";
+
+import {
+  GCClassKind,
+  GCObjFields,
+  GCFnFields
+} from "./gc/types";
+
+import {
+  GCRuntimeNames
+} from "./gc/runtime";
 
 import {
   CommonFlags,
@@ -68,7 +80,10 @@ import {
   CommonNames,
   Feature,
   Target,
-  Runtime
+  Runtime,
+  ObjectModel,
+  TypedArrayProfile,
+  BindingProfile
 } from "./common";
 
 import {
@@ -223,6 +238,26 @@ import {
   lowerRequiresExportRuntime
 } from "./bindings/js";
 
+import {
+  hasManagedBoundary,
+  makeGCExportWrapper,
+  makeGCGlobalSetterWrapper,
+  makeGCImportWrapper,
+  finalizeGCFunctionTable,
+  evaluateStaticObjectModelCondition,
+  makeGCInstanceOfCheck,
+  finalizeGCInstanceOfHeader,
+  finalizeGCAnyInstanceOfHeader,
+  compileGCTemplateLiteral,
+  compileGCArrayLiteral,
+  compileGCStaticArrayLiteral,
+  makeGCAllocation,
+  makeGCRuntimeDowncastCheck,
+  checkGCDataStartAccess,
+  checkGCCallDirect,
+  checkGCPropertyGet
+} from "./gc/lowering";
+
 /** Features enabled by default. */
 export const defaultFeatures = Feature.MutableGlobals
                              | Feature.SignExtension
@@ -237,6 +272,12 @@ export class Options {
   target: Target = Target.Wasm32;
   /** Runtime type. Defaults to Incremental GC. */
   runtime: Runtime = Runtime.Incremental;
+  /** Managed object model. Defaults to Linear memory. */
+  objectModel: ObjectModel = ObjectModel.Linear;
+  /** TypedArray profile in GC mode. Defaults to shared prefixed ArrayBuffer. */
+  typedArrays: TypedArrayProfile = TypedArrayProfile.Default;
+  /** Host reporting and string interop profile in GC mode. Defaults to Portable. */
+  bindingProfile: BindingProfile = BindingProfile.Portable;
   /** If true, indicates that debug information will be emitted by Binaryen. */
   debugInfo: bool = false;
   /** If true, replaces assertions with nops. */
@@ -300,6 +341,23 @@ export class Options {
   /** Tests if the target is WASM64 or, otherwise, WASM32. */
   get isWasm64(): bool {
     return this.target == Target.Wasm64;
+  }
+
+  /** Tests if the managed object model is WebAssembly GC. */
+  get isGC(): bool {
+    return this.objectModel == ObjectModel.GC;
+  }
+
+  /** Sets the managed object model and selects required features when GC is enabled. */
+  setObjectModel(model: ObjectModel): void {
+    this.objectModel = model;
+    if (model == ObjectModel.GC) {
+      this.setFeature(Feature.GC, true);
+      this.setFeature(Feature.BulkMemory, true);
+      this.setFeature(Feature.SignExtension, true);
+      this.setFeature(Feature.MutableGlobals, true);
+      this.setFeature(Feature.NontrappingF2I, true);
+    }
   }
 
   /** Gets the unsigned size type matching the target. */
@@ -537,7 +595,29 @@ export class Compiler extends DiagnosticEmitter {
     let module = this.module;
     let program = this.program;
     let resolver = this.resolver;
-    let hasShadowStack = options.stackSize > 0; // implies runtime=incremental
+    let hasShadowStack = options.stackSize > 0 && !options.isGC; // implies linear runtime=incremental
+
+    if (options.isGC) {
+      if (options.hasFeature(Feature.Strings)) {
+        this.error(
+          DiagnosticCode.Option_objectModel_gc_cannot_be_combined_with_enable_stringref,
+          null
+        );
+        return module;
+      }
+      if (!options.hasFeature(Feature.GC)) {
+        this.error(DiagnosticCode.Feature_0_is_not_enabled, null, "gc");
+        return module;
+      }
+      if (!options.hasFeature(Feature.BulkMemory)) {
+        this.error(DiagnosticCode.Feature_0_is_not_enabled, null, "bulk-memory");
+        return module;
+      }
+      if (!options.hasFeature(Feature.ReferenceTypes)) {
+        this.error(DiagnosticCode.Feature_0_is_not_enabled, null, "reference-types");
+        return module;
+      }
+    }
 
     // Register a dummy memory so Binaryen's EffectAnalyzer can read
     // memory.shared on loads/stores emitted during compilation. The real
@@ -571,8 +651,8 @@ export class Compiler extends DiagnosticEmitter {
       }
     }
 
-    // compile and export runtime if requested or necessary
-    if (this.options.exportRuntime || (this.options.bindingsHint && this.desiresExportRuntime)) {
+    // compile and export runtime if requested or necessary (linear object model only)
+    if (!options.isGC && (this.options.exportRuntime || (this.options.bindingsHint && this.desiresExportRuntime))) {
       for (let i = 0, k = runtimeFunctions.length; i < k; ++i) {
         let name = runtimeFunctions[i];
         let instance = program.requireFunction(name);
@@ -637,6 +717,11 @@ export class Compiler extends DiagnosticEmitter {
       this.finalizeOverrideStub(_values[i]);
     }
 
+    // In GC mode, finalize function-table declared signatures and canonical receiver thunks
+    if (options.isGC && functionTable.length > 0) {
+      finalizeGCFunctionTable(this, this.functionTable);
+    }
+
     // compile pending instanceof helpers
     for (let _keys = Map_keys(this.pendingInstanceOf), i = 0, k = _keys.length; i < k; ++i) {
       let elem = _keys[i];
@@ -656,13 +741,23 @@ export class Compiler extends DiagnosticEmitter {
       }
     }
 
-    // finalize runtime features
+    // In GC mode, finalize identity hash dispatcher once all numeric StaticArray brands are known
+    if (options.isGC) {
+      program.gcRuntime.finalizeIdentityHash();
+    }
+
+    // finalize runtime features (linear object model only)
     module.removeGlobal(BuiltinNames.rtti_base);
-    if (this.runtimeFeatures & RuntimeFeatures.Rtti) compileRTTI(this);
-    if (this.runtimeFeatures & RuntimeFeatures.visitGlobals) compileVisitGlobals(this);
-    if (this.runtimeFeatures & RuntimeFeatures.visitMembers) compileVisitMembers(this);
+    if (!options.isGC) {
+      if (this.runtimeFeatures & RuntimeFeatures.Rtti) compileRTTI(this);
+      if (this.runtimeFeatures & RuntimeFeatures.visitGlobals) compileVisitGlobals(this);
+      if (this.runtimeFeatures & RuntimeFeatures.visitMembers) compileVisitMembers(this);
+    }
 
     let memoryOffset = i64_align(this.memoryOffset, options.usizeType.byteSize);
+    if (options.isGC) {
+      memoryOffset = program.gcRuntime.patchScratchBase(memoryOffset);
+    }
 
     // finalize data
     module.removeGlobal(BuiltinNames.data_end);
@@ -714,6 +809,13 @@ export class Compiler extends DiagnosticEmitter {
     this.initDefaultMemory(memoryOffset);
     this.initDefaultTable();
 
+    // Finalize GC static object pre-init AFTER initDefaultMemory so setMemory
+    // does not clear the passive ~gc_strings data segment!
+    let hasGCInit = false;
+    if (options.isGC) {
+      hasGCInit = program.gcRuntime.finalizeGCInit();
+    }
+
     // expose the arguments length helper if there are varargs exports
     if (this.runtimeFeatures & RuntimeFeatures.setArgumentsLength) {
       module.addFunction(BuiltinNames.setArgumentsLength, TypeRef.I32, TypeRef.None, null,
@@ -725,8 +827,15 @@ export class Compiler extends DiagnosticEmitter {
     // NOTE: no more element compiles from here. may go to the start function!
 
     // compile the start function if not empty or if explicitly requested
-    let startIsEmpty = !startFunctionBody.length;
     let exportStart = options.exportStart;
+    if (hasGCInit && exportStart != null) {
+      // Section 7: Keep an actual Wasm start for static GC pre-init even when
+      // --exportStart defers source initialization.
+      module.setStart(module.getFunction(GCRuntimeNames.init));
+    } else if (hasGCInit) {
+      startFunctionBody.unshift(module.call(GCRuntimeNames.init, null, TypeRef.None));
+    }
+    let startIsEmpty = !startFunctionBody.length;
     if (!startIsEmpty || exportStart != null) {
       let signature = startFunctionInstance.signature;
       if (!startIsEmpty && exportStart != null) {
@@ -797,7 +906,11 @@ export class Compiler extends DiagnosticEmitter {
     let maximumPages = Module.UNLIMITED_MEMORY;
     let isSharedMemory = false;
 
-    if (options.memoryBase /* is specified */ || memorySegments.length) {
+    if (
+      options.memoryBase /* is specified */ ||
+      memorySegments.length ||
+      (options.isGC && this.program.gcRuntime.needsLinearMemoryForScratch)
+    ) {
       initialPages = u32(i64_low(i64_shr_u(i64_align(memoryOffset, 0x10000), i64_new(16))));
     }
 
@@ -988,25 +1101,32 @@ export class Compiler extends DiagnosticEmitter {
           if (functionInstance.is(CommonFlags.Compiled)) {
             let exportName = prefix + name;
             if (!module.hasExport(exportName)) {
-              module.addFunctionExport(functionInstance.internalName, exportName);
-              this.hasCustomFunctionExports = true;
-              let hasManagedOperands = signature.hasManagedOperands;
-              if (hasManagedOperands) {
-                this.shadowStack.noteExport(exportName, signature.getManagedOperandIndices());
+              if (this.options.isGC && hasManagedBoundary(functionInstance.signature)) {
+                let wrapperName = makeGCExportWrapper(this, functionInstance, exportName, signature.requiredParameters);
+                module.addFunctionExport(wrapperName, exportName);
+              } else {
+                module.addFunctionExport(functionInstance.internalName, exportName);
               }
-              if (!this.desiresExportRuntime) {
-                let thisType = signature.thisType;
-                if (
-                  thisType && lowerRequiresExportRuntime(thisType) ||
-                  liftRequiresExportRuntime(signature.returnType)
-                ) {
-                  this.desiresExportRuntime = true;
-                } else {
-                  let parameterTypes = signature.parameterTypes;
-                  for (let i = 0, k = parameterTypes.length; i < k; ++i) {
-                    if (lowerRequiresExportRuntime(parameterTypes[i])) {
-                      this.desiresExportRuntime = true;
-                      break;
+              this.hasCustomFunctionExports = true;
+              if (!this.options.isGC) {
+                let hasManagedOperands = signature.hasManagedOperands;
+                if (hasManagedOperands) {
+                  this.shadowStack.noteExport(exportName, signature.getManagedOperandIndices());
+                }
+                if (!this.desiresExportRuntime) {
+                  let thisType = signature.thisType;
+                  if (
+                    thisType && lowerRequiresExportRuntime(thisType) ||
+                    liftRequiresExportRuntime(signature.returnType)
+                  ) {
+                    this.desiresExportRuntime = true;
+                  } else {
+                    let parameterTypes = signature.parameterTypes;
+                    for (let i = 0, k = parameterTypes.length; i < k; ++i) {
+                      if (lowerRequiresExportRuntime(parameterTypes[i])) {
+                        this.desiresExportRuntime = true;
+                        break;
+                      }
                     }
                   }
                 }
@@ -1033,8 +1153,19 @@ export class Compiler extends DiagnosticEmitter {
           let exportName = prefix + name;
           if (!module.hasExport(exportName)) {
             module.addGlobalExport(element.internalName, exportName);
-            if (!this.desiresExportRuntime) {
-              let type = global.type;
+            let type = global.type;
+            if (this.options.isGC) {
+              let gcRuntime = this.program.gcRuntime;
+              if (gcRuntime && type.isInternalReference && type.classReference == this.program.stringInstance) {
+                if (this.options.bindingProfile == BindingProfile.JsString) {
+                  gcRuntime.ensureJsStringBoundaryHelpers();
+                } else {
+                  gcRuntime.ensurePortableStringBoundaryHelpers();
+                }
+              } else if (!isConst && type.isManaged) {
+                makeGCGlobalSetterWrapper(this, global, exportName);
+              }
+            } else if (!this.desiresExportRuntime) {
               if (
                 liftRequiresExportRuntime(type) ||
                 !global.is(CommonFlags.Const) && lowerRequiresExportRuntime(type)
@@ -1042,7 +1173,7 @@ export class Compiler extends DiagnosticEmitter {
                 this.desiresExportRuntime = true;
               }
             }
-            if (global.type.kind == TypeKind.Func) this.module.setClosedWorld(false);
+            if (type.kind == TypeKind.Func) this.module.setClosedWorld(false);
           }
           if (global.type == Type.v128) {
             this.warning(
@@ -1318,6 +1449,8 @@ export class Compiler extends DiagnosticEmitter {
     // imported immutable globals, hence such initializations must be performed in the start.
     let initializeInStart = false;
 
+    let initInGCPreInit = false;
+
     // Evaluate initializer if present
     if (initializerNode) {
       if (!initExpr) {
@@ -1354,6 +1487,23 @@ export class Compiler extends DiagnosticEmitter {
             let global = assert(elementsByName.get(fromName));
             if (global.is(CommonFlags.Ambient)) initializeInStart = false;
           }
+        }
+      }
+
+      // In WasmGC mode, a managed `const` initialized from a `~gc_init`-owned global
+      // (static string, static `$Fn`, or another pre-init const) can initialize in `~gc_init`
+      // without AS206/AS212. Ordinary globals initialized in start must stay on the start path.
+      if (
+        this.options.isGC &&
+        initializeInStart &&
+        isDeclaredConstant &&
+        type.isManaged &&
+        getExpressionId(initExpr) == ExpressionId.GlobalGet
+      ) {
+        let fromName = assert(getGlobalGetName(initExpr));
+        if (this.program.gcRuntime.isPreInitGlobal(fromName)) {
+          initInGCPreInit = true;
+          isDeclaredInline = false;
         }
       }
 
@@ -1428,9 +1578,16 @@ export class Compiler extends DiagnosticEmitter {
         internalType = type.asNullable();
       }
       module.addGlobal(internalName, internalType.toRef(), true, this.makeZero(internalType));
-      this.currentBody.push(
-        module.global_set(internalName, initExpr)
-      );
+      if (initInGCPreInit) {
+        this.program.gcRuntime.preInitGlobals.add(internalName);
+        this.program.gcRuntime.extraInitStmts.push(
+          module.global_set(internalName, initExpr)
+        );
+      } else {
+        this.currentBody.push(
+          module.global_set(internalName, initExpr)
+        );
+      }
     } else if (!isDeclaredInline) { // compile normally
       module.addGlobal(internalName, typeRef, !isDeclaredConstant, initExpr);
     }
@@ -1584,8 +1741,9 @@ export class Compiler extends DiagnosticEmitter {
       );
       exprs.push(expr);
     }
+    let strTypeRef = this.program.stringInstance.type.toRef();
     exprs.push(module.unreachable());
-    module.addFunction(functionName, TypeRef.I32, TypeRef.I32, null, module.block(null, exprs, TypeRef.I32));
+    module.addFunction(functionName, TypeRef.I32, strTypeRef, null, module.block(null, exprs, strTypeRef));
 
     return functionName;
   }
@@ -1696,29 +1854,41 @@ export class Compiler extends DiagnosticEmitter {
 
     // imported function
     } else if (instance.is(CommonFlags.Ambient)) {
-      mangleImportName(instance, declarationNode); // TODO: check for duplicates
-      this.program.markModuleImport(mangleImportName_moduleName, mangleImportName_elementName, instance);
-      module.addFunctionImport(
-        instance.internalName,
-        mangleImportName_moduleName,
-        mangleImportName_elementName,
-        signature.paramRefs,
-        signature.resultRefs
-      );
-      funcRef = module.getFunction(instance.internalName);
-      if (!this.desiresExportRuntime) {
-        let thisType = signature.thisType;
-        if (
-          thisType && liftRequiresExportRuntime(thisType) ||
-          lowerRequiresExportRuntime(signature.returnType)
-        ) {
-          this.desiresExportRuntime = true;
+      if (this.options.isGC && instance.internalName == BuiltinNames.abort) {
+        this.program.gcRuntime.compileDefaultAbortAdapter(instance.internalName);
+        funcRef = module.getFunction(instance.internalName);
+      } else if (this.options.isGC && instance.internalName == BuiltinNames.trace) {
+        this.program.gcRuntime.compileDefaultTraceAdapter(instance.internalName);
+        funcRef = module.getFunction(instance.internalName);
+      } else {
+        mangleImportName(instance, declarationNode); // TODO: check for duplicates
+        this.program.markModuleImport(mangleImportName_moduleName, mangleImportName_elementName, instance);
+        if (this.options.isGC && hasManagedBoundary(signature)) {
+          funcRef = makeGCImportWrapper(this, instance, mangleImportName_moduleName, mangleImportName_elementName);
         } else {
-          let parameterTypes = signature.parameterTypes;
-          for (let i = 0, k = parameterTypes.length; i < k; ++i) {
-            if (liftRequiresExportRuntime(parameterTypes[i])) {
-              this.desiresExportRuntime = true;
-              break;
+          module.addFunctionImport(
+            instance.internalName,
+            mangleImportName_moduleName,
+            mangleImportName_elementName,
+            signature.paramRefs,
+            signature.resultRefs
+          );
+          funcRef = module.getFunction(instance.internalName);
+        }
+        if (!this.options.isGC && !this.desiresExportRuntime) {
+          let thisType = signature.thisType;
+          if (
+            thisType && liftRequiresExportRuntime(thisType) ||
+            lowerRequiresExportRuntime(signature.returnType)
+          ) {
+            this.desiresExportRuntime = true;
+          } else {
+            let parameterTypes = signature.parameterTypes;
+            for (let i = 0, k = parameterTypes.length; i < k; ++i) {
+              if (liftRequiresExportRuntime(parameterTypes[i])) {
+                this.desiresExportRuntime = true;
+                break;
+              }
             }
           }
         }
@@ -1902,12 +2072,26 @@ export class Compiler extends DiagnosticEmitter {
     let module = this.module;
     let valueType = property.type;
     let valueTypeRef = valueType.toRef();
-    let thisTypeRef = this.options.sizeTypeRef;
+    let parent = getterInstance.parent;
+    let parentClass = parent.kind == ElementKind.Class ? <Class>parent : null;
+    let isGCManagedStruct = this.options.isGC && parentClass != null && assert(parentClass).type.isManaged;
+    let thisTypeRef = isGCManagedStruct ? assert(parentClass).type.toRef() : this.options.sizeTypeRef;
     getterInstance.set(CommonFlags.Compiled);
-    let body = module.load(valueType.byteSize, valueType.isSignedIntegerValue,
-      module.local_get(0, thisTypeRef),
-      valueTypeRef, property.memoryOffset
-    );
+    let body: ExpressionRef;
+    if (isGCManagedStruct) {
+      let fieldIdx = this.program.gcTypes.getFieldIndex(assert(parentClass), property);
+      body = module.struct_get(
+        fieldIdx,
+        module.local_get(0, thisTypeRef),
+        valueTypeRef,
+        valueType.isShortIntegerValue && valueType.isSignedIntegerValue
+      );
+    } else {
+      body = module.load(valueType.byteSize, valueType.isSignedIntegerValue,
+        module.local_get(0, thisTypeRef),
+        valueTypeRef, property.memoryOffset
+      );
+    }
     let flowBefore = this.currentFlow;
     let flow = getterInstance.flow;
     this.currentFlow = flow;
@@ -1929,28 +2113,40 @@ export class Compiler extends DiagnosticEmitter {
     let setterInstance = assert(property.setterInstance);
     let module = this.module;
     let valueType = property.type;
-    let thisTypeRef = this.options.sizeTypeRef;
     let valueTypeRef = valueType.toRef();
-    // void(this.field = value)
-    let bodyExpr = module.store(valueType.byteSize,
-      module.local_get(0, thisTypeRef),
-      module.local_get(1, valueTypeRef),
-      valueTypeRef, property.memoryOffset
-    );
-    if (valueType.isManaged) {
-      let parent = setterInstance.parent;
-      assert(parent.kind == ElementKind.Class);
-      if ((<Class>parent).type.isManaged) {
-        let linkInstance = this.program.linkInstance;
-        this.compileFunction(linkInstance);
-        bodyExpr = module.block(null, [
-          bodyExpr,
-          module.call(linkInstance.internalName, [
-            module.local_get(0, thisTypeRef),
-            module.local_get(1, valueTypeRef),
-            module.i32(0)
-          ], TypeRef.None)
-        ], TypeRef.None);
+    let parent = setterInstance.parent;
+    let parentClass = parent.kind == ElementKind.Class ? <Class>parent : null;
+    let isGCManagedStruct = this.options.isGC && parentClass != null && assert(parentClass).type.isManaged;
+    let thisTypeRef = isGCManagedStruct ? assert(parentClass).type.toRef() : this.options.sizeTypeRef;
+    let bodyExpr: ExpressionRef;
+    if (isGCManagedStruct) {
+      let fieldIdx = this.program.gcTypes.getFieldIndex(assert(parentClass), property);
+      bodyExpr = module.struct_set(
+        fieldIdx,
+        module.local_get(0, thisTypeRef),
+        module.local_get(1, valueTypeRef)
+      );
+    } else {
+      // void(this.field = value)
+      bodyExpr = module.store(valueType.byteSize,
+        module.local_get(0, thisTypeRef),
+        module.local_get(1, valueTypeRef),
+        valueTypeRef, property.memoryOffset
+      );
+      if (valueType.isManaged) {
+        assert(parent.kind == ElementKind.Class);
+        if ((<Class>parent).type.isManaged) {
+          let linkInstance = this.program.linkInstance;
+          this.compileFunction(linkInstance);
+          bodyExpr = module.block(null, [
+            bodyExpr,
+            module.call(linkInstance.internalName, [
+              module.local_get(0, thisTypeRef),
+              module.local_get(1, valueTypeRef),
+              module.i32(0)
+            ], TypeRef.None)
+          ], TypeRef.None);
+        }
       }
     }
     setterInstance.set(CommonFlags.Compiled);
@@ -1984,10 +2180,13 @@ export class Compiler extends DiagnosticEmitter {
     return segment;
   }
 
-  /** Ensures that a string exists in static memory and returns a pointer expression. Deduplicates. */
+  /** Ensures that a string exists in static memory and returns a pointer/GC expression. Deduplicates. */
   ensureStaticString(stringValue: string): ExpressionRef {
-    let ptr = this.ensureStaticStringPtr(stringValue);
     this.currentType = this.program.stringInstance.type;
+    if (this.options.isGC) {
+      return this.program.gcRuntime.ensureStaticString(stringValue);
+    }
+    let ptr = this.ensureStaticStringPtr(stringValue);
     return this.module.usize(ptr);
   }
 
@@ -2145,6 +2344,37 @@ export class Compiler extends DiagnosticEmitter {
   }
 
   // === Table ====================================================================================
+
+  /** Ensures that a runtime counterpart of the specified function exists and returns its expression. */
+  compileRuntimeFunctionExpr(instance: Function): ExpressionRef {
+    assert(instance.is(CommonFlags.Compiled) && !instance.is(CommonFlags.Stub));
+    let module = this.module;
+    if (this.options.isGC) {
+      let program = this.program;
+      if (!this.options.importTable) {
+        module.ensureFunctionTable(CommonNames.DefaultTable);
+      }
+      let tableBase = this.options.tableBase;
+      if (!tableBase) tableBase = 1; // leave first elem blank
+      let tableIndex: u32;
+      if (this.gcFunctionTableIndices.has(instance)) {
+        tableIndex = assert(this.gcFunctionTableIndices.get(instance));
+      } else {
+        let functionTable = this.functionTable;
+        tableIndex = <u32>(tableBase + functionTable.length);
+        functionTable.push(instance);
+        this.gcFunctionTableIndices.set(instance, tableIndex);
+      }
+      let rtInstance = assert(this.resolver.resolveClass(program.functionPrototype, [ instance.type ]));
+      return program.gcRuntime.ensureStaticFunction(instance, tableIndex, rtInstance.id);
+    }
+    let offset = this.ensureRuntimeFunction(instance);
+    return this.options.isWasm64
+      ? module.i64(i64_low(offset), i64_high(offset))
+      : module.i32(i64_low(offset));
+  }
+
+  private gcFunctionTableIndices: Map<Function, u32> = new Map();
 
   /** Ensures that a runtime counterpart of the specified function exists and returns its address. */
   ensureRuntimeFunction(instance: Function): i64 {
@@ -2767,6 +2997,16 @@ export class Compiler extends DiagnosticEmitter {
     // * If the condition is always true or false, the other branch is eliminated
     // * If both then and else terminate, the overall flow does as well
     // * Without an else, when then terminates, follow-up flow acts like an else
+
+    // Fast-path pure compile-time object-model/profile guards without emitting
+    // dead condition drops or referencing the hint global in linear mode.
+    let staticModelCond = evaluateStaticObjectModelCondition(this, statement.condition);
+    if (staticModelCond == ConditionKind.True) {
+      return this.compileStatement(ifTrue);
+    }
+    if (staticModelCond == ConditionKind.False) {
+      return ifFalse ? this.compileStatement(ifFalse) : module.nop();
+    }
 
     // Precompute the condition (always executes)
     let condExpr = this.compileExpression(statement.condition, Type.bool);
@@ -3633,6 +3873,9 @@ export class Compiler extends DiagnosticEmitter {
         assert(fromType.kind == toType.kind);
         if (!this.options.noAssert) {
           expr = this.makeRuntimeDowncastCheck(expr, fromType, toType, reportNode);
+        } else if (this.options.isGC && toType.isManaged) {
+          // Section 5: --noAssert cannot remove physical refinements required for valid Wasm
+          expr = module.ref_cast(expr, toType.toRef());
         }
         this.currentType = toType;
         return expr;
@@ -4675,7 +4918,7 @@ export class Compiler extends DiagnosticEmitter {
             if (!flow.canOverflow(leftExpr, leftType)) flow.setLocalFlag(tempLocal.index, LocalFlags.Wrapped);
             if (flow.isNonnull(leftExpr, leftType)) flow.setLocalFlag(tempLocal.index, LocalFlags.NonNull);
             expr = module.if(
-              this.makeIsTrueish(module.local_tee(tempLocal.index, leftExpr, leftType.isManaged), leftType, left),
+              this.makeIsTrueish(module.local_tee(tempLocal.index, leftExpr, leftType.isManaged, leftType.toRef()), leftType, left),
               rightExpr,
               module.local_get(tempLocal.index, leftType.toRef())
             );
@@ -4768,7 +5011,7 @@ export class Compiler extends DiagnosticEmitter {
             if (!flow.canOverflow(leftExpr, leftType)) flow.setLocalFlag(tempIndex, LocalFlags.Wrapped);
             if (flow.isNonnull(leftExpr, leftType)) flow.setLocalFlag(tempIndex, LocalFlags.NonNull);
             expr = module.if(
-              this.makeIsTrueish(module.local_tee(tempIndex, leftExpr, leftType.isManaged), leftType, left),
+              this.makeIsTrueish(module.local_tee(tempIndex, leftExpr, leftType.isManaged, leftType.toRef()), leftType, left),
               module.local_get(tempIndex, leftType.toRef()),
               rightExpr
             );
@@ -4958,7 +5201,12 @@ export class Compiler extends DiagnosticEmitter {
       case TypeKind.I64:
       case TypeKind.U64: return module.binary(BinaryOp.EqI64, leftExpr, rightExpr);
       case TypeKind.Isize:
-      case TypeKind.Usize: return module.binary(BinaryOp.EqSize, leftExpr, rightExpr);
+      case TypeKind.Usize: {
+        if (this.options.isGC && type.isManaged) {
+          return module.ref_eq(leftExpr, rightExpr);
+        }
+        return module.binary(BinaryOp.EqSize, leftExpr, rightExpr);
+      }
       case TypeKind.F32: return module.binary(BinaryOp.EqF32, leftExpr, rightExpr);
       case TypeKind.F64: return module.binary(BinaryOp.EqF64, leftExpr, rightExpr);
       case TypeKind.V128: {
@@ -5008,7 +5256,12 @@ export class Compiler extends DiagnosticEmitter {
       case TypeKind.I64:
       case TypeKind.U64: return module.binary(BinaryOp.NeI64, leftExpr, rightExpr);
       case TypeKind.Isize:
-      case TypeKind.Usize: return module.binary(BinaryOp.NeSize, leftExpr, rightExpr);
+      case TypeKind.Usize: {
+        if (this.options.isGC && type.isManaged) {
+          return module.unary(UnaryOp.EqzI32, module.ref_eq(leftExpr, rightExpr));
+        }
+        return module.binary(BinaryOp.NeSize, leftExpr, rightExpr);
+      }
       case TypeKind.F32: return module.binary(BinaryOp.NeF32, leftExpr, rightExpr);
       case TypeKind.F64: return module.binary(BinaryOp.NeF64, leftExpr, rightExpr);
       case TypeKind.V128: {
@@ -5735,6 +5988,8 @@ export class Compiler extends DiagnosticEmitter {
       }
       case ElementKind.Property: {
         let propertyInstance = <Property>target;
+        let gcDiag = checkGCDataStartAccess(this, propertyInstance, expression);
+        if (gcDiag) return gcDiag;
         if (propertyInstance.isField) {
           if (this.pendingElements.has(target)) {
             this.error(
@@ -5875,6 +6130,8 @@ export class Compiler extends DiagnosticEmitter {
       }
       case ElementKind.Property: {
         let propertyInstance = <Property>target;
+        let gcDiag = checkGCDataStartAccess(this, propertyInstance, valueExpression);
+        if (gcDiag) return gcDiag;
         if (propertyInstance.isField) {
           // Cannot assign to readonly fields except in constructors if there's no initializer
           let isConstructor = flow.sourceFunction.is(CommonFlags.Constructor);
@@ -5988,8 +6245,8 @@ export class Compiler extends DiagnosticEmitter {
           let returnType = getterInstance.signature.returnType;
           let ret = module.block(null, [
             this.makeCallDirect(setterInstance, [
-              module.local_tee(tempTarget.index, thisExpr, thisType.isManaged),
-              module.local_tee(tempElement.index, elementExpr, elementType.isManaged),
+              module.local_tee(tempTarget.index, thisExpr, thisType.isManaged, tempTarget.type.toRef()),
+              module.local_tee(tempElement.index, elementExpr, elementType.isManaged, tempElement.type.toRef()),
               valueExpr
             ], valueExpression),
             this.makeCallDirect(getterInstance, [
@@ -6044,7 +6301,7 @@ export class Compiler extends DiagnosticEmitter {
     }
     if (tee) { // local = value
       this.currentType = type;
-      return module.local_tee(localIndex, valueExpr, type.isManaged);
+      return module.local_tee(localIndex, valueExpr, type.isManaged, type.toRef());
     } else { // void(local = value)
       this.currentType = Type.void;
       return module.local_set(localIndex, valueExpr, type.isManaged);
@@ -6119,7 +6376,7 @@ export class Compiler extends DiagnosticEmitter {
         return module.unreachable();
       }
       let thisLocal = assert(flow.lookupLocal(CommonNames.this_));
-      let sizeTypeRef = this.options.sizeTypeRef;
+      let thisTypeRef = thisLocal.type.toRef();
 
       let baseCtorInstance = this.ensureConstructor(baseClassInstance, expression);
       this.checkFieldInitialization(baseClassInstance, expression);
@@ -6127,8 +6384,12 @@ export class Compiler extends DiagnosticEmitter {
         baseCtorInstance,
         expression.args,
         expression,
-        module.local_get(thisLocal.index, sizeTypeRef)
+        module.local_get(thisLocal.index, thisTypeRef)
       );
+      if (this.options.isGC && classInstance.type.isManaged) {
+        // super() returns (ref null $Base), refine back to (ref null $Sub) for `this`
+        superCall = module.ref_cast(superCall, thisTypeRef);
+      }
 
       // check that super had been called before accessing `this`
       if (flow.isAny(
@@ -6412,6 +6673,27 @@ export class Compiler extends DiagnosticEmitter {
     )) {
       this.currentType = signature.returnType;
       return this.module.unreachable();
+    }
+    if (this.options.isGC) {
+      let fnName = instance.name;
+      if (
+        fnName == CommonNames.new_ ||
+        fnName == CommonNames.renew ||
+        fnName == CommonNames.link ||
+        fnName == CommonNames.collect ||
+        fnName == CommonNames.visit ||
+        fnName == "__pin" ||
+        fnName == "__unpin" ||
+        fnName == CommonNames.newBuffer ||
+        fnName == CommonNames.newArray
+      ) {
+        this.error(
+          DiagnosticCode.Legacy_runtime_hook_0_is_not_supported_under_objectModel_gc_Use_WasmGC_native_allocation_or_explicit_linear_buffers_instead,
+          reportNode.range, fnName
+        );
+        this.currentType = signature.returnType;
+        return this.module.unreachable();
+      }
     }
     if (instance.hasDecorator(DecoratorFlags.Unsafe)) this.checkUnsafe(reportNode);
 
@@ -6727,16 +7009,43 @@ export class Compiler extends DiagnosticEmitter {
 
     assert(instance.parent.kind == ElementKind.Class || instance.parent.kind == ElementKind.Interface);
     let module = this.module;
+    let isGC = this.options.isGC;
     let usizeType = this.options.usizeType;
     let sizeTypeRef = usizeType.toRef();
+    let thisType = assert(instance.signature.thisType);
+    let thisTypeRef = isGC && thisType.isManaged ? thisType.toRef() : sizeTypeRef;
     let parameterTypes = instance.signature.parameterTypes;
     let returnType = instance.signature.returnType;
     let numParameters = parameterTypes.length;
     let tempIndex = 1 + parameterTypes.length; // incl. `this`
 
-    // Switch over this's rtId and map it to the respective overload
-    let builder = new SwitchBuilder(this.module,
-      module.load(4, false,
+    // Switch over this's classId / rtId and map it to the respective overload
+    let classIdExpr: ExpressionRef;
+    if (isGC && thisType.isManaged) {
+      let gcTypes = this.program.gcTypes;
+      if (thisTypeRef == TypeRef.Eqref) {
+        // Erased Object receiver: guard struct ($Obj) case; non-struct leaf arrays fall through with id -1
+        let objNonNull = typeFromHeapType(gcTypes.objHeapType, false);
+        classIdExpr = module.if(
+          module.ref_test(module.local_get(0, TypeRef.Eqref), objNonNull),
+          module.struct_get(
+            GCObjFields.ClassId,
+            module.ref_cast(module.local_get(0, TypeRef.Eqref), gcTypes.objTypeRef),
+            TypeRef.I32,
+            false
+          ),
+          module.i32(-1)
+        );
+      } else {
+        classIdExpr = module.struct_get(
+          GCObjFields.ClassId,
+          module.local_get(0, thisTypeRef),
+          TypeRef.I32,
+          false
+        );
+      }
+    } else {
+      classIdExpr = module.load(4, false,
         module.binary(
           sizeTypeRef == TypeRef.I64
             ? BinaryOp.SubI64
@@ -6747,8 +7056,9 @@ export class Compiler extends DiagnosticEmitter {
             : module.i32(8)
         ),
         TypeRef.I32
-      )
-    );
+      );
+    }
+    let builder = new SwitchBuilder(this.module, classIdExpr);
     let overrideInstances = this.resolver.resolveOverrides(instance);
     if (overrideInstances) {
       let mostRecentInheritanceMapping = new Map<Class, Class>();
@@ -6770,7 +7080,11 @@ export class Compiler extends DiagnosticEmitter {
         let overrideParameterTypes = overrideSignature.parameterTypes;
         let overrideNumParameters = overrideParameterTypes.length;
         let paramExprs = new Array<ExpressionRef>(1 + overrideNumParameters);
-        paramExprs[0] = module.local_get(0, sizeTypeRef); // this
+        let overrideThisType = assert(overrideSignature.thisType);
+        let overrideThisRef = isGC && overrideThisType.isManaged ? overrideThisType.toRef() : sizeTypeRef;
+        paramExprs[0] = isGC && thisType.isManaged && overrideThisRef != thisTypeRef
+          ? module.ref_cast(module.local_get(0, thisTypeRef), overrideThisRef)
+          : module.local_get(0, thisTypeRef); // this (refined in GC mode)
         for (let n = 1; n <= numParameters; ++n) {
           paramExprs[n] = module.local_get(n, parameterTypes[n - 1].toRef());
         }
@@ -6797,6 +7111,7 @@ export class Compiler extends DiagnosticEmitter {
             module.return()
           );
         } else {
+          // Physically subtype-compatible managed result needs no conversion instruction
           stmts.push(
             module.return(
               module.call(calledName, paramExprs, returnTypeRef)
@@ -6833,8 +7148,8 @@ export class Compiler extends DiagnosticEmitter {
     let body: ExpressionRef;
     let instanceClass = instance.getBoundClassOrInterface();
     if (!instance.is(CommonFlags.Abstract) && !(instanceClass && instanceClass.kind == ElementKind.Interface)) {
-      let paramExprs = new Array<ExpressionRef>(numParameters);
-      paramExprs[0] = module.local_get(0, sizeTypeRef); // this
+      let paramExprs = new Array<ExpressionRef>(1 + numParameters);
+      paramExprs[0] = module.local_get(0, thisTypeRef); // this
       for (let i = 0, k = parameterTypes.length; i < k; ++i) {
         paramExprs[1 + i] = module.local_get(1 + i, parameterTypes[i].toRef());
       }
@@ -6878,7 +7193,7 @@ export class Compiler extends DiagnosticEmitter {
 
   /** Marks managed call operands for the shadow stack. */
   private operandsTostack(signature: Signature, operands: ExpressionRef[]): void {
-    if (!this.options.stackSize) return;
+    if (!this.options.stackSize || this.options.isGC) return;
     let module = this.module;
     let operandIndex = 0;
     let thisType = signature.thisType;
@@ -6914,6 +7229,10 @@ export class Compiler extends DiagnosticEmitter {
     reportNode: Node,
     immediatelyDropped: bool = false
   ): ExpressionRef {
+    if (this.options.isGC) {
+      let gcDiag = checkGCCallDirect(this, instance, reportNode);
+      if (gcDiag) return gcDiag;
+    }
     if (instance.hasDecorator(DecoratorFlags.Inline)) {
       if (!instance.is(CommonFlags.Overridden)) {
         assert(!instance.is(CommonFlags.Stub)); // doesn't make sense
@@ -6995,7 +7314,15 @@ export class Compiler extends DiagnosticEmitter {
         operands.push(this.makeZero(parameterTypes[i]));
         allOptionalsAreConstant = false;
       }
-      if (!allOptionalsAreConstant && !instance.is(CommonFlags.ModuleImport)) {
+      if (
+        !allOptionalsAreConstant &&
+        !instance.is(CommonFlags.ModuleImport) &&
+        !(
+          this.options.isGC &&
+          instance.is(CommonFlags.Ambient) &&
+          (instance.internalName == BuiltinNames.abort || instance.internalName == BuiltinNames.trace)
+        )
+      ) {
         let original = instance;
         instance = this.ensureVarargsStub(instance);
         if (!this.compileFunction(instance)) return module.unreachable();
@@ -7121,12 +7448,14 @@ export class Compiler extends DiagnosticEmitter {
 
     let stmts = new Array<ExpressionRef>();
     let sizeTypeRef = this.options.sizeTypeRef;
+    let isGC = this.options.isGC;
+    let fnArgTypeRef = isGC ? this.program.gcTypes.fnTypeRef : sizeTypeRef;
 
     if (!allTrivial) {
-      let functionArgLocal = this.currentFlow.getTempLocal(this.options.usizeType);
+      let functionArgLocal = this.currentFlow.getTempLocal(isGC ? signature.type : this.options.usizeType);
       let functionArgSetExpr = module.local_set(functionArgLocal.index, functionArg, true);
       stmts.push(functionArgSetExpr);
-      functionArg = module.local_get(functionArgLocal.index, sizeTypeRef);
+      functionArg = module.local_get(functionArgLocal.index, fnArgTypeRef);
     }
 
     // We might be calling a varargs stub here, even if all operands have been
@@ -7136,16 +7465,29 @@ export class Compiler extends DiagnosticEmitter {
     let functionArgWithVararg = module.block(null, [
       module.global_set(argumentsLength, module.i32(numArguments)),
       functionArg
-    ], sizeTypeRef);
+    ], fnArgTypeRef);
 
     if (operands) this.operandsTostack(signature, operands);
-    let expr = module.call_indirect(
-      null, // TODO: handle multiple tables
-      module.load(4, false, functionArgWithVararg, TypeRef.I32), // ._index
-      operands,
-      signature.paramRefs,
-      signature.resultRefs
-    );
+    let expr: ExpressionRef;
+    if (isGC) {
+      let tableSig = this.program.gcTypes.ensureTableSignature(signature, reportNode.range);
+      let tableIndexExpr = module.struct_get(GCFnFields.Index, functionArgWithVararg, TypeRef.I32, false);
+      expr = module.call_indirect_with_heap_type(
+        null,
+        tableIndexExpr,
+        operands,
+        tableSig.heapType,
+        signature.resultRefs
+      );
+    } else {
+      expr = module.call_indirect(
+        null, // TODO: handle multiple tables
+        module.load(4, false, functionArgWithVararg, TypeRef.I32), // ._index
+        operands,
+        signature.paramRefs,
+        signature.resultRefs
+      );
+    }
     this.currentType = returnType;
     stmts.push(expr);
     return module.flatten(stmts, returnType.toRef());
@@ -7182,7 +7524,7 @@ export class Compiler extends DiagnosticEmitter {
       const toStringFunctionName = this.ensureEnumToString(<Enum>targetElement, expression);
       this.currentType = this.program.stringInstance.type;
       if (toStringFunctionName == null) return module.unreachable();
-      return module.call(toStringFunctionName, [ elementExpr ], TypeRef.I32);
+      return module.call(toStringFunctionName, [ elementExpr ], this.currentType.toRef());
     }
 
     let targetType = resolver.resolveExpression(targetExpression, this.currentFlow);
@@ -7349,10 +7691,7 @@ export class Compiler extends DiagnosticEmitter {
       if (!worked) return module.unreachable();
     }
 
-    let offset = this.ensureRuntimeFunction(instance); // reports
-    let expr = this.options.isWasm64
-      ? module.i64(i64_low(offset), i64_high(offset))
-      : module.i32(i64_low(offset));
+    let expr = this.compileRuntimeFunctionExpr(instance); // reports
 
     // add a constant local referring to the function if applicable
     if (!isSemanticallyAnonymous) {
@@ -7376,7 +7715,7 @@ export class Compiler extends DiagnosticEmitter {
         let ftype = instance.type;
         let local = flow.addScopedLocal(instance.name, ftype);
         flow.setLocalFlag(local.index, LocalFlags.Constant | LocalFlags.Initialized);
-        expr = module.local_tee(local.index, expr, ftype.isManaged);
+        expr = module.local_tee(local.index, expr, ftype.isManaged, ftype.toRef());
       }
     }
 
@@ -7411,11 +7750,17 @@ export class Compiler extends DiagnosticEmitter {
           let classReference = contextualType.getClass();
           if (classReference) {
             this.currentType = classReference.type.asNullable();
+            if (options.isGC && classReference.type.isManaged) {
+              return module.ref_null(this.currentType.toRef());
+            }
             return options.isWasm64 ? module.i64(0) : module.i32(0);
           }
           let signatureReference = contextualType.getSignature();
           if (signatureReference) {
             this.currentType = signatureReference.type.asNullable();
+            if (options.isGC) {
+              return module.ref_null(this.currentType.toRef());
+            }
             return options.isWasm64 ? module.i64(0) : module.i32(0);
           }
           return this.makeZero(contextualType);
@@ -7487,7 +7832,7 @@ export class Compiler extends DiagnosticEmitter {
             let base = scopedThisClass.base;
             if (base) {
               this.currentType = base.type;
-              return module.local_get(scopedThis.index, base.type.toRef());
+              return module.local_get(scopedThis.index, scopedThis.type.toRef());
             }
           }
         }
@@ -7499,7 +7844,7 @@ export class Compiler extends DiagnosticEmitter {
           if (baseClassInstance) {
             let superType = baseClassInstance.type;
             this.currentType = superType;
-            return module.local_get(0, superType.toRef());
+            return module.local_get(0, classInstance.type.toRef());
           }
         }
         this.error(
@@ -7650,17 +7995,27 @@ export class Compiler extends DiagnosticEmitter {
           return module.unreachable();
         }
         if (contextualType.isExternalReference) {
-          // TODO: Concrete function types currently map to first class functions implemented in
-          // linear memory (on top of `usize`), leaving only generic `funcref` for use here. In the
-          // future, once functions become Wasm GC objects, the actual signature type can be used.
           this.currentType = Type.func;
+          if (this.options.isGC) {
+            let fnRef = functionInstance.ref || module.getFunction(functionInstance.internalName);
+            let gcTypes = this.program.gcTypes;
+            let fnHeapType: HeapTypeRef;
+            if (!gcTypes.needsReceiverThunk(functionInstance.signature)) {
+              // Eagerly assign the canonical table-ABI heap type so `ref.func` never goes stale
+              // if this function is also placed in the function table during `finalizeGCFunctionTable`.
+              let decl = functionInstance.declaration;
+              let tableSig = gcTypes.ensureTableSignature(functionInstance.signature, decl ? decl.range : null);
+              module.setFunctionType(fnRef, tableSig.heapType);
+              fnHeapType = tableSig.heapType;
+            } else {
+              fnHeapType = module.getFunctionType(fnRef);
+            }
+            return module.ref_func(functionInstance.internalName, typeFromHeapType(fnHeapType, false));
+          }
           return module.ref_func(functionInstance.internalName, ensureType(functionInstance.type));
         }
-        let offset = this.ensureRuntimeFunction(functionInstance);
         this.currentType = functionInstance.signature.type;
-        return this.options.isWasm64
-          ? module.i64(i64_low(offset), i64_high(offset))
-          : module.i32(i64_low(offset));
+        return this.compileRuntimeFunctionExpr(functionInstance);
       }
     }
     this.error(
@@ -7740,6 +8095,7 @@ export class Compiler extends DiagnosticEmitter {
     }
 
     // both LHS and RHS are references now
+    let isGC = this.options.isGC && actualType.isManaged && expectedType.isManaged;
     let sizeTypeRef = actualType.toRef();
 
     // <nullable> instanceof <nonNullable> - LHS must be != 0
@@ -7747,6 +8103,9 @@ export class Compiler extends DiagnosticEmitter {
 
       // same or upcast - check statically
       if (actualType.nonNullableType.isAssignableTo(expectedType)) {
+        if (isGC) {
+          return module.unary(UnaryOp.EqzI32, module.ref_is_null(expr));
+        }
         return module.binary(
           sizeTypeRef == TypeRef.I64
             ? BinaryOp.NeI64
@@ -7764,6 +8123,9 @@ export class Compiler extends DiagnosticEmitter {
               DiagnosticCode.Expression_compiles_to_a_dynamic_check_at_runtime,
               expression.range
             );
+          }
+          if (isGC) {
+            return makeGCInstanceOfCheck(this, expr, expectedType.classReference!);
           }
           let temp = flow.getTempLocal(actualType);
           let tempIndex = temp.index;
@@ -7798,6 +8160,9 @@ export class Compiler extends DiagnosticEmitter {
       // potential downcast - check dynamically
       if (actualType.hasSubtypeAssignableTo(expectedType)) {
         if (!(actualType.isUnmanaged || expectedType.isUnmanaged)) {
+          if (isGC) {
+            return makeGCInstanceOfCheck(this, expr, expectedType.classReference!);
+          }
           let temp = flow.getTempLocal(actualType);
           let tempIndex = temp.index;
           return module.if(
@@ -7826,13 +8191,14 @@ export class Compiler extends DiagnosticEmitter {
   }
 
   /** Prepares the instanceof helper for the given class or interface instance. */
-  private prepareInstanceOf(instance: Class): string {
+  prepareInstanceOf(instance: Class): string {
     let name = `~instanceof|${instance.internalName}`;
     let pending = this.pendingInstanceOf;
     if (pending.has(instance)) return assert(pending.get(instance));
     pending.set(instance, name);
     let module = this.module;
-    module.addFunction(name, this.options.sizeTypeRef, TypeRef.I32, null,
+    let paramType = this.options.isGC ? TypeRef.Eqref : this.options.sizeTypeRef;
+    module.addFunction(name, paramType, TypeRef.I32, null,
       module.unreachable()
     );
     return name;
@@ -7847,31 +8213,31 @@ export class Compiler extends DiagnosticEmitter {
   ): void {
     let program = this.program;
     let module = this.module;
-    let sizeType = this.options.sizeTypeRef;
+    let isGC = this.options.isGC;
+    let paramType = isGC ? TypeRef.Eqref : this.options.sizeTypeRef;
     let stmts = new Array<ExpressionRef>();
-    // (block $is_instance
-    //  (local.set $1 (i32.load (...))) ;; class id
-    //  (br_if $is_instance (i32.eq (local.get $1) (ID)))
-    //  ...
-    //  (return (i32.const 0))
-    // )
-    // (i32.const 1)
-    stmts.push(
-      module.local_set(1,
-        module.load(4, false,
-          module.binary(
-            sizeType == TypeRef.I64
-              ? BinaryOp.SubI64
-              : BinaryOp.SubI32,
-            module.local_get(0, sizeType),
-            module.i32(
-              program.totalOverhead - program.OBJECTInstance.offsetof("rtId")
-            )
-          ),
-          TypeRef.I32
-        ), false // managedness is irrelevant here, isn't interrupted
-      )
-    );
+
+    if (isGC) {
+      if (finalizeGCInstanceOfHeader(this, instance, name, stmts)) return;
+    } else {
+      let sizeType = this.options.sizeTypeRef;
+      stmts.push(
+        module.local_set(1,
+          module.load(4, false,
+            module.binary(
+              sizeType == TypeRef.I64
+                ? BinaryOp.SubI64
+                : BinaryOp.SubI32,
+              module.local_get(0, sizeType),
+              module.i32(
+                program.totalOverhead - program.OBJECTInstance.offsetof("rtId")
+              )
+            ),
+            TypeRef.I32
+          ), false // managedness is irrelevant here, isn't interrupted
+        )
+      );
+    }
     let allInstances: Set<Class> | null;
     if (instance.isInterface) {
       allInstances = instance.implementers;
@@ -7888,12 +8254,12 @@ export class Compiler extends DiagnosticEmitter {
     }
     if (allInstances) {
       for (let _values = Set_values(allInstances), i = 0, k = _values.length; i < k; ++i) {
-        let instance = _values[i];
+        let inst = _values[i];
         stmts.push(
           module.br("is_instance",
             module.binary(BinaryOp.EqI32,
               module.local_get(1, TypeRef.I32),
-              module.i32(instance.id)
+              module.i32(inst.id)
             )
           )
         );
@@ -7910,7 +8276,7 @@ export class Compiler extends DiagnosticEmitter {
       module.i32(1)
     );
     module.removeFunction(name);
-    module.addFunction(name, sizeType, TypeRef.I32, [ TypeRef.I32 ], module.block(null, stmts, TypeRef.I32));
+    module.addFunction(name, paramType, TypeRef.I32, [ TypeRef.I32 ], module.block(null, stmts, TypeRef.I32));
   }
 
   private makeInstanceofClass(expression: InstanceOfExpression, prototype: ClassPrototype): ExpressionRef {
@@ -7923,6 +8289,7 @@ export class Compiler extends DiagnosticEmitter {
 
     // exclusively interested in class references here
     let classReference = actualType.getClass();
+    let isGC = this.options.isGC && actualType.isManaged;
     if (classReference) {
 
       // static check
@@ -7930,6 +8297,9 @@ export class Compiler extends DiagnosticEmitter {
 
         // <nullable> instanceof <PROTOTYPE> - LHS must be != 0
         if (actualType.isNullableReference) {
+          if (isGC) {
+            return module.unary(UnaryOp.EqzI32, module.ref_is_null(expr));
+          }
           return module.binary(
             sizeTypeRef == TypeRef.I64
               ? BinaryOp.NeI64
@@ -7944,7 +8314,13 @@ export class Compiler extends DiagnosticEmitter {
         }
 
       // dynamic check against all possible concrete ids
-      } else if (prototype.extends(classReference.prototype)) {
+      } else if (
+        prototype.extends(classReference.prototype) ||
+        (isGC && classReference.prototype == this.program.objectPrototype && !prototype.hasDecorator(DecoratorFlags.Unmanaged))
+      ) {
+        if (isGC) {
+          return module.call(this.prepareAnyInstanceOf(prototype), [ expr ], TypeRef.I32);
+        }
         let flow = this.currentFlow;
         let temp = flow.getTempLocal(actualType);
         let tempIndex = temp.index;
@@ -7975,7 +8351,8 @@ export class Compiler extends DiagnosticEmitter {
     if (pending.has(prototype)) return assert(pending.get(prototype));
     pending.set(prototype, name);
     let module = this.module;
-    module.addFunction(name, this.options.sizeTypeRef, TypeRef.I32, null,
+    let paramType = this.options.isGC ? TypeRef.Eqref : this.options.sizeTypeRef;
+    module.addFunction(name, paramType, TypeRef.I32, null,
       module.unreachable()
     );
     return name;
@@ -7984,34 +8361,33 @@ export class Compiler extends DiagnosticEmitter {
   /** Finalizes the instanceof helper of the given class prototype. */
   private finalizeAnyInstanceOf(prototype: ClassPrototype, name: string): void {
     let module = this.module;
-    let sizeType = this.options.sizeTypeRef;
+    let isGC = this.options.isGC;
+    let paramType = isGC ? TypeRef.Eqref : this.options.sizeTypeRef;
     let stmts = new Array<ExpressionRef>();
     let instances = prototype.instances;
-    // (block $is_instance
-    //  (local.set $1 (i32.load(...)))
-    //  (br_if $is_instance (i32.eq (local.get $1) (ID))
-    //  ...
-    //  (return (i32.const 0))
-    // )
-    // (i32.const 1)
     if (instances) {
       let program = this.program;
-      stmts.push(
-        module.local_set(1,
-          module.load(4, false,
-            module.binary(
-              sizeType == TypeRef.I64
-                ? BinaryOp.SubI64
-                : BinaryOp.SubI32,
-              module.local_get(0, sizeType),
-              module.i32(
-                program.totalOverhead - program.OBJECTInstance.offsetof("rtId")
-              )
-            ),
-            TypeRef.I32
-          ), false // managedness is irrelevant here, isn't interrupted
-        )
-      );
+      if (isGC) {
+        finalizeGCAnyInstanceOfHeader(this, instances, stmts);
+      } else {
+        let sizeType = this.options.sizeTypeRef;
+        stmts.push(
+          module.local_set(1,
+            module.load(4, false,
+              module.binary(
+                sizeType == TypeRef.I64
+                  ? BinaryOp.SubI64
+                  : BinaryOp.SubI32,
+                module.local_get(0, sizeType),
+                module.i32(
+                  program.totalOverhead - program.OBJECTInstance.offsetof("rtId")
+                )
+              ),
+              TypeRef.I32
+            ), false // managedness is irrelevant here, isn't interrupted
+          )
+        );
+      }
       let allInstances = new Set<Class>();
       for (let _values = Map_values(instances), i = 0, k = _values.length; i < k; ++i) {
         let instance = _values[i];
@@ -8057,7 +8433,7 @@ export class Compiler extends DiagnosticEmitter {
       module.i32(1)
     );
     module.removeFunction(name);
-    module.addFunction(name, sizeType, TypeRef.I32, [ TypeRef.I32 ], module.block(null, stmts, TypeRef.I32));
+    module.addFunction(name, paramType, TypeRef.I32, [ TypeRef.I32 ], module.block(null, stmts, TypeRef.I32));
   }
 
   private compileLiteralExpression(
@@ -8219,6 +8595,9 @@ export class Compiler extends DiagnosticEmitter {
       }
 
       // Compile to a `StaticArray<string>#join("") in the general case
+      if (this.options.isGC) {
+        return compileGCTemplateLiteral(this, expression, parts, expressions);
+      }
       let expressionPositions = new Array<i32>(numExpressions);
       let values = new Array<usize>();
       if (parts[0].length > 0) values.push(this.ensureStaticString(parts[0]));
@@ -8298,6 +8677,15 @@ export class Compiler extends DiagnosticEmitter {
       }
     }
 
+    if (this.options.isGC) {
+      this.error(
+        DiagnosticCode.Not_implemented_0,
+        expression.range, "Tagged template literals"
+      );
+      this.currentType = stringType;
+      return module.unreachable();
+    }
+
     // Compile to a call to the tag function
     let rawParts = expression.rawParts;
     assert(rawParts.length == numParts);
@@ -8368,6 +8756,11 @@ export class Compiler extends DiagnosticEmitter {
     let arrayInstance = <Class>element;
     let arrayType = arrayInstance.type;
     let elementType = arrayInstance.getTypeArgumentsTo(program.arrayPrototype)![0];
+
+    // WasmGC array literal lowering: allocate bare array payload + Array<T> struct directly
+    if (this.options.isGC) {
+      return compileGCArrayLiteral(this, arrayInstance, elementType, expression.elementExpressions);
+    }
 
     // block those here so compiling expressions doesn't conflict
     let tempThis = flow.getTempLocal(this.options.usizeType);
@@ -8511,6 +8904,11 @@ export class Compiler extends DiagnosticEmitter {
     let arrayType = arrayInstance.type;
     let typeArguments = assert(arrayInstance.getTypeArgumentsTo(program.staticArrayPrototype));
     let elementType = typeArguments[0];
+
+    // WasmGC StaticArray literal lowering
+    if (this.options.isGC) {
+      return compileGCStaticArrayLiteral(this, arrayInstance, elementType, expression.elementExpressions);
+    }
 
     // block those here so compiling expressions doesn't conflict
     let tempThis = flow.getTempLocal(this.options.usizeType);
@@ -8797,16 +9195,18 @@ export class Compiler extends DiagnosticEmitter {
         case TypeKind.Usize:
         case TypeKind.F32:
         case TypeKind.F64: {
-          // Can store zeroes directly (no need to __link)
-          exprs.push(
-            module.store(
-              propertyType.byteSize,
-              module.local_get(tempLocal.index, classTypeRef),
-              this.makeZero(propertyType),
-              propertyType.toRef(),
-              propertyInstance.memoryOffset
-            )
-          );
+          // Can store zeroes directly (no need to __link); GC struct.new already zero-initializes
+          if (!(this.options.isGC && classReference.type.isManaged)) {
+            exprs.push(
+              module.store(
+                propertyType.byteSize,
+                module.local_get(tempLocal.index, classTypeRef),
+                this.makeZero(propertyType),
+                propertyType.toRef(),
+                propertyInstance.memoryOffset
+              )
+            );
+          }
           continue;
         }
       }
@@ -8979,7 +9379,8 @@ export class Compiler extends DiagnosticEmitter {
       // generate body
       let signature = instance.signature;
       let module = this.module;
-      let sizeTypeRef = this.options.sizeTypeRef;
+      let isGCManaged = this.options.isGC && classInstance.type.isManaged;
+      let thisTypeRef = isGCManaged ? classInstance.type.toRef() : this.options.sizeTypeRef;
       let stmts = new Array<ExpressionRef>();
 
       // {
@@ -8996,20 +9397,24 @@ export class Compiler extends DiagnosticEmitter {
         let parameterTypes = signature.parameterTypes;
         let numParameters = parameterTypes.length;
         let operands = new Array<ExpressionRef>(1 + numParameters);
-        operands[0] = module.local_get(0, sizeTypeRef);
+        operands[0] = module.local_get(0, thisTypeRef);
         for (let i = 1; i <= numParameters; ++i) {
           operands[i] = module.local_get(i, parameterTypes[i - 1].toRef());
         }
+        let superCall = this.makeCallDirect(assert(baseClass.constructorInstance), operands, reportNode, false);
+        if (isGCManaged) {
+          superCall = module.ref_cast(superCall, thisTypeRef);
+        }
         stmts.push(
           module.local_set(0,
-            this.makeCallDirect(assert(baseClass.constructorInstance), operands, reportNode, false),
+            superCall,
             baseClass.type.isManaged
           )
         );
       }
       this.makeFieldInitializationInConstructor(classInstance, stmts);
       stmts.push(
-        module.local_get(0, sizeTypeRef)
+        module.local_get(0, thisTypeRef)
       );
       this.currentFlow = previousFlow;
 
@@ -9026,7 +9431,7 @@ export class Compiler extends DiagnosticEmitter {
         signature.paramRefs,
         signature.resultRefs,
         varTypes,
-        module.flatten(stmts, sizeTypeRef)
+        module.flatten(stmts, thisTypeRef)
       );
       instance.finalize(module, funcRef);
     }
@@ -9044,6 +9449,9 @@ export class Compiler extends DiagnosticEmitter {
 
   /** Checks that all class fields have been initialized in the specified flow. */
   checkFieldInitializationInFlow(classInstance: Class, flow: Flow, relatedNode: Node | null = null): void {
+    if (this.options.isGC && classInstance.type.isManaged) {
+      if (this.program.gcTypes.classifyClass(classInstance) != GCClassKind.Struct) return;
+    }
     let members = classInstance.members;
     if (members) {
       for (let _values = Map_values(members), i = 0, k = _values.length; i < k; ++i) {
@@ -9106,7 +9514,9 @@ export class Compiler extends DiagnosticEmitter {
       ctorInstance,
       argumentExpressions,
       reportNode,
-      this.makeZero(this.options.usizeType),
+      this.options.isGC && classInstance.type.isManaged
+        ? this.makeZero(ctorInstance.signature.thisType!)
+        : this.makeZero(this.options.usizeType),
       constraints
     );
     if (getExpressionType(expr) != TypeRef.None) { // possibly WILL_DROP
@@ -9184,6 +9594,8 @@ export class Compiler extends DiagnosticEmitter {
       }
       case ElementKind.Property: {
         let propertyInstance = <Property>target;
+        let gcProp = checkGCPropertyGet(this, propertyInstance, expression, thisExpression);
+        if (gcProp) return gcProp;
         if (propertyInstance.isField) {
           if (
             flow.sourceFunction.is(CommonFlags.Constructor) &&
@@ -9236,10 +9648,7 @@ export class Compiler extends DiagnosticEmitter {
           return module.unreachable();
         }
 
-        let offset = this.ensureRuntimeFunction(functionInstance);
-        return this.options.isWasm64
-          ? module.i64(i64_low(offset), i64_high(offset))
-          : module.i32(i64_low(offset));
+        return this.compileRuntimeFunctionExpr(functionInstance);
       }
     }
     this.error(
@@ -9257,6 +9666,14 @@ export class Compiler extends DiagnosticEmitter {
     let module = this.module;
     let ifThen = expression.ifThen;
     let ifElse = expression.ifElse;
+
+    let staticModelCond = evaluateStaticObjectModelCondition(this, expression.condition);
+    if (staticModelCond == ConditionKind.True) {
+      return this.compileExpression(ifThen, contextualType, constraints);
+    }
+    if (staticModelCond == ConditionKind.False) {
+      return this.compileExpression(ifElse, contextualType, constraints);
+    }
 
     let condExpr = this.compileExpression(expression.condition, Type.bool);
     let condExprTrueish = this.makeIsTrueish(condExpr, this.currentType, expression.condition);
@@ -9338,7 +9755,8 @@ export class Compiler extends DiagnosticEmitter {
       getValue = module.local_tee(
         tempLocal.index,
         getValueOriginal,
-        this.currentType.isManaged
+        this.currentType.isManaged,
+        tempLocal.type.toRef()
       );
     } else {
       getValue = getValueOriginal;
@@ -9994,7 +10412,7 @@ export class Compiler extends DiagnosticEmitter {
     }
     this.currentType = stringInstance.type;
     return expr
-      ? this.module.block(null, [ expr, this.ensureStaticString(typeString) ], this.options.sizeTypeRef)
+      ? this.module.block(null, [ expr, this.ensureStaticString(typeString) ], stringInstance.type.toRef())
       : this.ensureStaticString(typeString);
   }
 
@@ -10121,6 +10539,9 @@ export class Compiler extends DiagnosticEmitter {
   /** Makes a constant zero of the specified type. */
   makeZero(type: Type): ExpressionRef {
     let module = this.module;
+    if (this.options.isGC && type.isManaged) {
+      return module.ref_null(type.toRef());
+    }
     switch (type.kind) {
       default: assert(false);
       case TypeKind.Bool:
@@ -10220,6 +10641,9 @@ export class Compiler extends DiagnosticEmitter {
       case TypeKind.U64: return module.binary(BinaryOp.NeI64, expr, module.i64(0));
       case TypeKind.Isize:
       case TypeKind.Usize: {
+        if (this.options.isGC && type.isManaged) {
+          return module.unary(UnaryOp.EqzI32, module.ref_is_null(expr));
+        }
         return type.size == 64
           ? module.binary(BinaryOp.NeI64, expr, module.i64(0))
           : expr;
@@ -10357,8 +10781,11 @@ export class Compiler extends DiagnosticEmitter {
           // Attempt to retry on the non-nullable form of the type, wrapped in a ternary:
           // `expr ? expr.toString() : "null"`
           const tempLocal = this.currentFlow.getTempLocal(type);
+          const condExpr = this.options.isGC && type.isManaged
+            ? module.unary(UnaryOp.EqzI32, module.ref_is_null(module.local_tee(tempLocal.index, expr, false, tempLocal.type.toRef())))
+            : module.local_tee(tempLocal.index, expr, type.isManaged, tempLocal.type.toRef());
           return module.if(
-            module.local_tee(tempLocal.index, expr, type.isManaged),
+            condExpr,
             this.makeToString(
               module.local_get(tempLocal.index, type.toRef()),
               type.nonNullableType,
@@ -10397,6 +10824,14 @@ export class Compiler extends DiagnosticEmitter {
     let options = this.options;
     this.currentType = classInstance.type;
     if (classInstance.hasDecorator(DecoratorFlags.Unmanaged)) {
+      if (options.isGC) {
+        this.error(
+          DiagnosticCode.Legacy_runtime_hook_0_is_not_supported_under_objectModel_gc_Use_WasmGC_native_allocation_or_explicit_linear_buffers_instead,
+          classInstance.declaration.range,
+          `new ${classInstance.name}`
+        );
+        return module.unreachable();
+      }
       let allocInstance = program.allocInstance;
       this.compileFunction(allocInstance);
       return module.call(allocInstance.internalName, [
@@ -10404,6 +10839,8 @@ export class Compiler extends DiagnosticEmitter {
           ? module.i64(classInstance.nextMemoryOffset)
           : module.i32(classInstance.nextMemoryOffset)
       ], options.sizeTypeRef);
+    } else if (options.isGC) {
+      return makeGCAllocation(this, classInstance);
     } else {
       let newInstance = program.newInstance;
       this.compileFunction(newInstance);
@@ -10424,6 +10861,12 @@ export class Compiler extends DiagnosticEmitter {
     let module = this.module;
     let classType = classInstance.type;
     let classTypeRef = classType.toRef();
+    if (this.options.isGC && classType.isManaged) {
+      return module.if(
+        module.ref_is_null(module.local_get(thisIndex, classTypeRef)),
+        module.local_set(thisIndex, this.makeAllocation(classInstance), false)
+      );
+    }
     assert(classTypeRef == this.options.sizeTypeRef);
     return module.if(
       module.unary(classTypeRef == TypeRef.I64 ? UnaryOp.EqzI64 : UnaryOp.EqzI32,
@@ -10443,6 +10886,14 @@ export class Compiler extends DiagnosticEmitter {
     /** Statements to append to also being returned. Created if omitted. */
     stmts: ExpressionRef[] = []
   ): ExpressionRef[] {
+    if (this.options.isGC && classInstance.type.isManaged) {
+      let kind = this.program.gcTypes.classifyClass(classInstance);
+      if (kind != GCClassKind.Struct) {
+        // Specialized GC stdlib classes (Array, Map, Set, ArrayBufferView, TypedArray,
+        // DataView, ReferenceStaticArray) initialize their GC struct fields via storage intrinsics.
+        return stmts;
+      }
+    }
     let members = classInstance.members;
     if (!members) return stmts;
 
@@ -10450,7 +10901,9 @@ export class Compiler extends DiagnosticEmitter {
     let flow = this.currentFlow;
     let isInline = flow.isInline;
     let thisLocalIndex = isInline ? flow.lookupLocal(CommonNames.this_)!.index : 0;
-    let sizeTypeRef = this.options.sizeTypeRef;
+    let thisTypeRef = this.options.isGC && classInstance.type.isManaged
+      ? classInstance.type.toRef()
+      : this.options.sizeTypeRef;
     let nonParameterFields: Property[] | null = null;
 
     // TODO: for (let member of members.values()) {
@@ -10477,7 +10930,7 @@ export class Compiler extends DiagnosticEmitter {
       assert(!fieldPrototype.initializerNode);
       let setterInstance = assert(property.setterInstance);
       let expr = this.makeCallDirect(setterInstance, [
-        module.local_get(thisLocalIndex, sizeTypeRef),
+        module.local_get(thisLocalIndex, thisTypeRef),
         module.local_get(
           isInline
             ? flow.lookupLocal(property.name)!.index
@@ -10501,7 +10954,7 @@ export class Compiler extends DiagnosticEmitter {
         assert(fieldPrototype.parameterIndex < 0);
         let setterInstance = assert(field.setterInstance);
         let expr = this.makeCallDirect(setterInstance, [
-          module.local_get(thisLocalIndex, sizeTypeRef),
+          module.local_get(thisLocalIndex, thisTypeRef),
           initializerNode // use initializer if present, otherwise initialize with zero
             ? this.compileExpression(initializerNode, fieldType, Constraints.ConvImplicit)
             : this.makeZero(fieldType)
@@ -10596,10 +11049,19 @@ export class Compiler extends DiagnosticEmitter {
       }
       expr = module.if(
         module.ref_is_null(
-          module.local_tee(tempIndex, expr, false)
+          module.local_tee(tempIndex, expr, false, type.toRef())
         ),
         staticAbortCallExpr,
         nonNullExpr
+      );
+    } else if (this.options.isGC && type.isManaged) {
+      let typeRef = type.toRef();
+      expr = module.if(
+        module.ref_is_null(
+          module.local_tee(tempIndex, expr, false, typeRef)
+        ),
+        staticAbortCallExpr,
+        module.local_get(tempIndex, typeRef)
       );
     } else {
       expr = module.if(
@@ -10633,6 +11095,10 @@ export class Compiler extends DiagnosticEmitter {
       this.ensureStaticString("invalid downcast"),
       reportNode
     ); // TODO: throw
+
+    if (this.options.isGC && toType.isManaged) {
+      return makeGCRuntimeDowncastCheck(this, expr, type, toType, tempIndex, staticAbortCallExpr);
+    }
 
     if (!toType.isNullableReference || flow.isNonnull(expr, type)) {
       // Simplify if the value cannot be `null`. If toType is non-nullable, a

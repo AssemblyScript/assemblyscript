@@ -128,7 +128,9 @@ export const enum TypeFlags {
   /** Is a class. */
   Class = 1 << 12,
   /** Is a function. */
-  Function = 1 << 13
+  Function = 1 << 13,
+  /** Is a WasmGC managed reference type. */
+  WasmGC = 1 << 14
 }
 
 /** Represents a resolved type. */
@@ -663,6 +665,11 @@ export class Type {
 
   /** Converts this type to its respective type reference. */
   toRef(): TypeRef {
+    if (this.flags & TypeFlags.WasmGC) {
+      let classRef = this.classReference;
+      let program = classRef ? classRef.program : assert(this.signatureReference).program;
+      return program.gcTypes.getTypeRef(this);
+    }
     switch (this.kind) {
       case TypeKind.Bool:
       case TypeKind.I8:
@@ -973,6 +980,7 @@ export class Signature {
     // otherwise increment the program's signature id, set the signature reference of the type, and memoize the signature
     program.nextSignatureId = nextId + 1;
     type.signatureReference = signature;
+    if (program.options.isGC) type.flags |= TypeFlags.WasmGC;
     signatureTypes.set(uniqueKey, signature);
     return signature;
   }

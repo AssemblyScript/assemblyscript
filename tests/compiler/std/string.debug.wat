@@ -26,11 +26,11 @@
  (type $24 (func (param f64) (result i32)))
  (type $25 (func (param f32) (result i32)))
  (import "env" "abort" (func $~lib/builtins/abort (param i32 i32 i32 i32)))
- (global $std/string/str (mut i32) (i32.const 32))
- (global $std/string/nullStr (mut i32) (i32.const 0))
  (global $~lib/shared/runtime/Runtime.Stub i32 (i32.const 0))
  (global $~lib/shared/runtime/Runtime.Minimal i32 (i32.const 1))
  (global $~lib/shared/runtime/Runtime.Incremental i32 (i32.const 2))
+ (global $std/string/str (mut i32) (i32.const 32))
+ (global $std/string/nullStr (mut i32) (i32.const 0))
  (global $~lib/native/ASC_SHRINK_LEVEL i32 (i32.const 0))
  (global $~lib/rt/itcms/total (mut i32) (i32.const 0))
  (global $~lib/rt/itcms/threshold (mut i32) (i32.const 0))
@@ -5919,7 +5919,7 @@
   if
    i32.const 240
    i32.const 304
-   i32.const 57
+   i32.const 70
    i32.const 31
    call $~lib/builtins/abort
    unreachable
@@ -10173,7 +10173,7 @@
   if
    i32.const 13040
    i32.const 304
-   i32.const 334
+   i32.const 364
    i32.const 7
    call $~lib/builtins/abort
    unreachable
@@ -11368,7 +11368,7 @@
    if
     i32.const 13040
     i32.const 14640
-    i32.const 19
+    i32.const 29
     i32.const 48
     call $~lib/builtins/abort
     unreachable
@@ -11471,7 +11471,7 @@
    if
     i32.const 240
     i32.const 14640
-    i32.const 130
+    i32.const 150
     i32.const 22
     call $~lib/builtins/abort
     unreachable
@@ -12085,7 +12085,7 @@
   if
    i32.const 240
    i32.const 14640
-   i32.const 114
+   i32.const 132
    i32.const 42
    call $~lib/builtins/abort
    unreachable
@@ -12115,7 +12115,7 @@
   if
    i32.const 14688
    i32.const 14640
-   i32.const 118
+   i32.const 136
    i32.const 40
    call $~lib/builtins/abort
    unreachable
@@ -24266,7 +24266,7 @@
    if
     i32.const 0
     i32.const 304
-    i32.const 39
+    i32.const 51
     i32.const 7
     call $~lib/builtins/abort
     unreachable
@@ -24339,7 +24339,7 @@
   if
    i32.const 15024
    i32.const 15152
-   i32.const 373
+   i32.const 376
    i32.const 5
    call $~lib/builtins/abort
    unreachable
@@ -24519,7 +24519,7 @@
   if
    i32.const 15024
    i32.const 15152
-   i32.const 350
+   i32.const 352
    i32.const 5
    call $~lib/builtins/abort
    unreachable
@@ -24671,7 +24671,7 @@
   if
    i32.const 15024
    i32.const 15152
-   i32.const 401
+   i32.const 405
    i32.const 5
    call $~lib/builtins/abort
    unreachable
@@ -24859,7 +24859,7 @@
   if
    i32.const 15024
    i32.const 15152
-   i32.const 431
+   i32.const 436
    i32.const 5
    call $~lib/builtins/abort
    unreachable
