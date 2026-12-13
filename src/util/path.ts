@@ -100,6 +100,12 @@ export function normalizePath(path: string): string {
   return len > 0 ? path : ".";
 }
 
+/** Removes a trailing ".js" extension from the specified path, if present. */
+export function stripJsExtension(path: string): string {
+  if (path.endsWith(".js")) return path.substring(0, path.length - 3);
+  return path;
+}
+
 /** Resolves the specified path relative to the specified origin. */
 export function resolvePath(normalizedPath: string, origin: string): string {
   if (normalizedPath.startsWith("std/")) {
