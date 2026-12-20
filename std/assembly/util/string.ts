@@ -1079,20 +1079,22 @@ function scientific(significand: u64, exp: i32): f64 {
   // Use fast path for string-to-double conversion if possible
   // see http://www.exploringbinary.com/fast-path-decimal-to-floating-point-conversion
   // Simple integer
-  let significandf = <f64>significand;
+  const significandf = <f64>significand;
   if (!exp) return significandf;
-  if (exp > 22 && exp <= 22 + 15) {
-    significandf *= pow10(exp - 22);
-    exp = 22;
+  const maxSafeInteger: u64 = 9007199254740991;
+  if (significand <= maxSafeInteger) {
+    if (exp > 22 && exp <= 22 + 15) {
+      const factor = pow10(exp - 22);
+      if (significand <= maxSafeInteger / <u64>factor) {
+        return significandf * factor * pow10(22);
+      }
+    }
+    if (abs(exp) <= 22) {
+      if (exp > 0) return significandf * pow10(exp);
+      return significandf / pow10(-exp);
+    }
   }
-  if (significand <= 9007199254740991 && abs(exp) <= 22) {
-    if (exp > 0) return significandf * pow10(exp);
-    return significandf / pow10(-exp);
-  } else if (exp < 0) {
-    return scaledown(significand, exp);
-  } else {
-    return scaleup(significand, exp);
-  }
+  return exp < 0 ? scaledown(significand, exp) : scaleup(significand, exp);
 }
 
 // Adopted from metallic lib:
