@@ -1081,9 +1081,13 @@ function scientific(significand: u64, exp: i32): f64 {
   // Simple integer
   const significandf = <f64>significand;
   if (!exp) return significandf;
-  if (significand <= 9007199254740991) {
+  const maxSafeInteger: u64 = 9007199254740991;
+  if (significand <= maxSafeInteger) {
     if (exp > 22 && exp <= 22 + 15) {
-      return significandf * pow10(exp - 22) * pow10(22);
+      const factor = pow10(exp - 22);
+      if (significand <= maxSafeInteger / <u64>factor) {
+        return significandf * factor * pow10(22);
+      }
     }
     if (abs(exp) <= 22) {
       if (exp > 0) return significandf * pow10(exp);
