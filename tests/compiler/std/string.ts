@@ -199,6 +199,10 @@ assert(parseFloat("1_0123456789") == 1);
 
 assert(parseFloat("1e-60") == 1e-60);
 assert(parseFloat("1e60") == 1e+60);
+assert(parseFloat("1.2345678901234567e+40") == 1.2345678901234566e+40);
+assert(parseFloat("12345678901234567e24") == 1.2345678901234566e+40);
+assert(f64.parse("4.9999999999999998e+39") == 4.9999999999999995e+39);
+assert(parseFloat("100000000000000000000000000000000000000000") == 1e+41);
 
 // special cases
 assert(parseFloat("123.4e") == 123.4);
