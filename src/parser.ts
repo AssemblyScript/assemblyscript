@@ -4004,7 +4004,7 @@ export class Parser extends DiagnosticEmitter {
           );
           return null;
         }
-        let expr = this.parseExpression(tn, Precedence.Call);
+        let expr = this.parseExpression(tn, Precedence.UnaryPrefix);
         if (!expr) return null;
         return Node.createAssertionExpression(
           AssertionKind.Prefix,
