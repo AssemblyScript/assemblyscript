@@ -34,6 +34,20 @@
   <a href="https://www.assemblyscript.org/#sponsors"><img src="https://www.assemblyscript.org/sponsors.svg" alt="Sponsor logos" width="720" /></a>
 </p>
 
+## Architecture
+
+AssemblyScript aims to be a capable high-level and low-level language simultaneously, with very little distance between the two. Ideally, the former can be implemented in terms of the latter, in AssemblyScript itself.
+
+* WebAssembly instructions are exposed as intrinsics wherever practical, with control flow typically expressed through language-level constructs.
+* High-level language features are intended to build upon WebAssembly GC, leaving linear memory at the disposal of user programs. This transition is still pending.
+* Where practical, the standard library is implemented in AssemblyScript itself, using the same low-level functionality available to users.
+* Compilation proceeds in two main stages. Tokenization and parsing produce an abstract syntax tree. Compilation with intertwined resolution produces Binaryen IR. Binaryen provides subsequent optimization and lowering passes.
+* Code generation favors a natural representation in Binaryen IR, leaving general-purpose optimization to Binaryen.
+* Compilation and resolution are demand-driven. The resolver determines types and program elements as needed, while the compiler generates instructions for code reachable from a program's entry points. Resolution and compilation are intended to agree on the type of an expression given the same context.
+* Generic classes and functions are specialized on demand for their concrete type arguments, producing monomorphic code.
+* Where control flow can be determined at compile time based on known values, only reachable branches are resolved and compiled. In particular, generic code may contain branches that are only valid for certain type arguments.
+* The compiler is written in a common subset of TypeScript and AssemblyScript, compiling to both JavaScript and WebAssembly. Both implementations are expected to produce identical output.
+
 ## Development instructions
 
 A development environment can be set up by cloning the repository:
