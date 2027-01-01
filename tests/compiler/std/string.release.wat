@@ -6024,21 +6024,22 @@
      if (result i32)
       block $__inlined_func$~lib/util/string/isSpace$7 (result i32)
        local.get $4
-       i32.const 128
-       i32.or
-       i32.const 160
-       i32.eq
-       local.get $4
-       i32.const 9
-       i32.sub
-       i32.const 4
-       i32.le_u
-       i32.or
-       local.get $4
        i32.const 5760
        i32.lt_u
-       br_if $__inlined_func$~lib/util/string/isSpace$7
-       drop
+       if
+        local.get $4
+        i32.const 128
+        i32.or
+        i32.const 160
+        i32.eq
+        local.get $4
+        i32.const 9
+        i32.sub
+        i32.const 4
+        i32.le_u
+        i32.or
+        br $__inlined_func$~lib/util/string/isSpace$7
+       end
        i32.const 1
        local.get $4
        i32.const -8192
@@ -9178,21 +9179,22 @@
    loop $while-continue|0
     block $__inlined_func$~lib/util/string/isSpace$9 (result i32)
      local.get $1
-     i32.const 128
-     i32.or
-     i32.const 160
-     i32.eq
-     local.get $1
-     i32.const 9
-     i32.sub
-     i32.const 4
-     i32.le_u
-     i32.or
-     local.get $1
      i32.const 5760
      i32.lt_u
-     br_if $__inlined_func$~lib/util/string/isSpace$9
-     drop
+     if
+      local.get $1
+      i32.const 128
+      i32.or
+      i32.const 160
+      i32.eq
+      local.get $1
+      i32.const 9
+      i32.sub
+      i32.const 4
+      i32.le_u
+      i32.or
+      br $__inlined_func$~lib/util/string/isSpace$9
+     end
      i32.const 1
      local.get $1
      i32.const -8192
@@ -9483,21 +9485,22 @@
    loop $while-continue|0
     block $__inlined_func$~lib/util/string/isSpace$8 (result i32)
      local.get $1
-     i32.const 128
-     i32.or
-     i32.const 160
-     i32.eq
-     local.get $1
-     i32.const 9
-     i32.sub
-     i32.const 4
-     i32.le_u
-     i32.or
-     local.get $1
      i32.const 5760
      i32.lt_u
-     br_if $__inlined_func$~lib/util/string/isSpace$8
-     drop
+     if
+      local.get $1
+      i32.const 128
+      i32.or
+      i32.const 160
+      i32.eq
+      local.get $1
+      i32.const 9
+      i32.sub
+      i32.const 4
+      i32.le_u
+      i32.or
+      br $__inlined_func$~lib/util/string/isSpace$8
+     end
      i32.const 1
      local.get $1
      i32.const -8192
@@ -10691,21 +10694,22 @@
    loop $while-continue|0
     block $__inlined_func$~lib/util/string/isSpace$6 (result i32)
      local.get $3
-     i32.const 128
-     i32.or
-     i32.const 160
-     i32.eq
-     local.get $3
-     i32.const 9
-     i32.sub
-     i32.const 4
-     i32.le_u
-     i32.or
-     local.get $3
      i32.const 5760
      i32.lt_u
-     br_if $__inlined_func$~lib/util/string/isSpace$6
-     drop
+     if
+      local.get $3
+      i32.const 128
+      i32.or
+      i32.const 160
+      i32.eq
+      local.get $3
+      i32.const 9
+      i32.sub
+      i32.const 4
+      i32.le_u
+      i32.or
+      br $__inlined_func$~lib/util/string/isSpace$6
+     end
      i32.const 1
      local.get $3
      i32.const -8192

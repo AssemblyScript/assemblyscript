@@ -11287,13 +11287,11 @@
    i32.store offset=4
    local.get $0
    call $~lib/set/Set<i8>#get:size
-   local.set $0
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store offset=4
    local.get $1
    call $~lib/set/Set<i8>#get:size
-   local.get $0
    i32.ne
    if
     i32.const 0
@@ -11879,13 +11877,11 @@
    i32.store offset=4
    local.get $0
    call $~lib/set/Set<i8>#get:size
-   local.set $0
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store offset=4
    local.get $1
    call $~lib/set/Set<i8>#get:size
-   local.get $0
    i32.ne
    if
     i32.const 0
@@ -12471,13 +12467,11 @@
    i32.store offset=4
    local.get $0
    call $~lib/set/Set<i8>#get:size
-   local.set $0
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store offset=4
    local.get $1
    call $~lib/set/Set<i8>#get:size
-   local.get $0
    i32.ne
    if
     i32.const 0
@@ -13063,13 +13057,11 @@
    i32.store offset=4
    local.get $0
    call $~lib/set/Set<i8>#get:size
-   local.set $0
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store offset=4
    local.get $1
    call $~lib/set/Set<i8>#get:size
-   local.get $0
    i32.ne
    if
     i32.const 0
@@ -13653,13 +13645,11 @@
    i32.store offset=4
    local.get $0
    call $~lib/set/Set<i8>#get:size
-   local.set $0
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store offset=4
    local.get $1
    call $~lib/set/Set<i8>#get:size
-   local.get $0
    i32.ne
    if
     i32.const 0
@@ -14245,13 +14235,11 @@
    i32.store offset=4
    local.get $0
    call $~lib/set/Set<i8>#get:size
-   local.set $0
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store offset=4
    local.get $1
    call $~lib/set/Set<i8>#get:size
-   local.get $0
    i32.ne
    if
     i32.const 0
@@ -14837,13 +14825,11 @@
    i32.store offset=4
    local.get $0
    call $~lib/set/Set<i8>#get:size
-   local.set $0
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store offset=4
    local.get $1
    call $~lib/set/Set<i8>#get:size
-   local.get $0
    i32.ne
    if
     i32.const 0
@@ -15429,13 +15415,11 @@
    i32.store offset=4
    local.get $0
    call $~lib/set/Set<i8>#get:size
-   local.set $0
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store offset=4
    local.get $1
    call $~lib/set/Set<i8>#get:size
-   local.get $0
    i32.ne
    if
     i32.const 0
@@ -15844,13 +15828,11 @@
   i32.store offset=4
   local.get $4
   call $~lib/set/Set<i8>#get:size
-  local.set $2
   global.get $~lib/memory/__stack_pointer
   local.get $0
   i32.store offset=4
   local.get $0
   call $~lib/set/Set<i8>#get:size
-  local.get $2
   i32.ne
   if
    i32.const 0
@@ -16251,13 +16233,11 @@
   i32.store offset=4
   local.get $4
   call $~lib/set/Set<i8>#get:size
-  local.set $2
   global.get $~lib/memory/__stack_pointer
   local.get $0
   i32.store offset=4
   local.get $0
   call $~lib/set/Set<i8>#get:size
-  local.get $2
   i32.ne
   if
    i32.const 0

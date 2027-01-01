@@ -2793,7 +2793,7 @@
   local.get $0
   i32.store
   local.get $0
-  i32.load8_u offset=40
+  i32.load8_s offset=40
   if
    i32.const 0
    i32.const 1504
@@ -2819,7 +2819,7 @@
   local.get $0
   i32.store
   local.get $0
-  i32.load16_u offset=42
+  i32.load16_s offset=42
   if
    i32.const 0
    i32.const 1504

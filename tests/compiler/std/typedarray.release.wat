@@ -3283,14 +3283,12 @@
      local.get $0
      local.get $2
      call $~lib/typedarray/Int32Array#__get
-     local.set $4
      global.get $~lib/memory/__stack_pointer
      local.get $1
      i32.store
      local.get $1
      local.get $2
      call $~lib/array/Array<i32>#__get
-     local.get $4
      i32.ne
      br_if $folding-inner0
      local.get $2
@@ -5560,13 +5558,11 @@
     i32.store
     local.get $0
     call $~lib/typedarray/Int8Array#get:length
-    local.set $3
     global.get $~lib/memory/__stack_pointer
     local.get $1
     i32.store
     local.get $1
     call $~lib/array/Array<i8>#get:length
-    local.get $3
     i32.ne
     br_if $folding-inner1
     global.get $~lib/memory/__stack_pointer
@@ -5586,7 +5582,6 @@
       local.get $0
       local.get $2
       call $~lib/typedarray/Int8Array#__get
-      local.set $5
       global.get $~lib/memory/__stack_pointer
       local.get $1
       i32.store
@@ -5628,7 +5623,6 @@
       i32.const 4
       i32.add
       global.set $~lib/memory/__stack_pointer
-      local.get $5
       i32.ne
       br_if $folding-inner1
       local.get $2
@@ -38006,14 +38000,12 @@
      local.get $2
      local.get $0
      call $~lib/typedarray/Uint8ClampedArray#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $5
      i32.store offset=4
      local.get $5
      local.get $0
      call $~lib/typedarray/Uint8ClampedArray#__get
-     local.get $3
      i32.ne
      if
       i32.const 0
@@ -38232,14 +38224,12 @@
      local.get $1
      local.get $0
      call $~lib/typedarray/Uint64Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $6
      i32.store offset=4
      local.get $6
      local.get $0
      call $~lib/typedarray/Uint64Array#__get
-     local.get $3
      i64.ne
      if
       i32.const 0
@@ -38456,14 +38446,12 @@
      local.get $1
      local.get $0
      call $~lib/typedarray/Uint32Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $5
      i32.store offset=4
      local.get $5
      local.get $0
      call $~lib/typedarray/Uint32Array#__get
-     local.get $3
      i32.ne
      if
       i32.const 0
@@ -38682,14 +38670,12 @@
      local.get $1
      local.get $0
      call $~lib/typedarray/Uint16Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $5
      i32.store offset=4
      local.get $5
      local.get $0
      call $~lib/typedarray/Uint16Array#__get
-     local.get $3
      i32.ne
      if
       i32.const 0
@@ -38897,14 +38883,12 @@
      local.get $2
      local.get $0
      call $~lib/typedarray/Int8Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $5
      i32.store offset=4
      local.get $5
      local.get $0
      call $~lib/typedarray/Int8Array#__get
-     local.get $3
      i32.ne
      if
       i32.const 0
@@ -39123,14 +39107,12 @@
      local.get $1
      local.get $0
      call $~lib/typedarray/Int64Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $6
      i32.store offset=4
      local.get $6
      local.get $0
      call $~lib/typedarray/Int64Array#__get
-     local.get $3
      i64.ne
      if
       i32.const 0
@@ -39347,14 +39329,12 @@
      local.get $1
      local.get $0
      call $~lib/typedarray/Int32Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $5
      i32.store offset=4
      local.get $5
      local.get $0
      call $~lib/typedarray/Int32Array#__get
-     local.get $3
      i32.ne
      if
       i32.const 0
@@ -39572,14 +39552,12 @@
      local.get $1
      local.get $0
      call $~lib/typedarray/Int16Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $5
      i32.store offset=4
      local.get $5
      local.get $0
      call $~lib/typedarray/Int16Array#__get
-     local.get $3
      i32.ne
      if
       i32.const 0
@@ -39798,14 +39776,12 @@
      local.get $1
      local.get $0
      call $~lib/typedarray/Float64Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $6
      i32.store offset=4
      local.get $6
      local.get $0
      call $~lib/typedarray/Float64Array#__get
-     local.get $3
      f64.ne
      if
       i32.const 0
@@ -40024,14 +40000,12 @@
      local.get $1
      local.get $0
      call $~lib/typedarray/Float32Array#__get
-     local.set $3
      global.get $~lib/memory/__stack_pointer
      local.get $6
      i32.store offset=4
      local.get $6
      local.get $0
      call $~lib/typedarray/Float32Array#__get
-     local.get $3
      f32.ne
      if
       i32.const 0
@@ -40913,7 +40887,6 @@
     local.get $3
     local.get $0
     call $~lib/typedarray/Uint32Array#__get
-    local.set $2
     global.get $~lib/memory/__stack_pointer
     i32.const 7616
     i32.store offset=4
@@ -40924,7 +40897,6 @@
     local.get $0
     i32.sub
     call $~lib/array/Array<i32>#__get
-    local.get $2
     i32.ne
     if
      i32.const 0
@@ -41764,7 +41736,6 @@
     local.get $3
     local.get $0
     call $~lib/typedarray/Int32Array#__get
-    local.set $2
     global.get $~lib/memory/__stack_pointer
     i32.const 7616
     i32.store offset=4
@@ -41775,7 +41746,6 @@
     local.get $0
     i32.sub
     call $~lib/array/Array<i32>#__get
-    local.get $2
     i32.ne
     if
      i32.const 0
@@ -54085,7 +54055,7 @@
    if (result i64)
     local.get $4
     i64.const 1
-    local.get $6
+    i64.const 0
     local.get $4
     i64.const 12
     i64.shl
@@ -54232,7 +54202,6 @@
    local.get $1
    i32.const -2147483648
    i32.and
-   local.set $3
    local.get $2
    if (result i32)
     local.get $1
@@ -54243,7 +54212,7 @@
    else
     local.get $1
     i32.const 1
-    local.get $2
+    i32.const 0
     local.get $1
     i32.const 9
     i32.shl
@@ -54334,7 +54303,6 @@
     i32.sub
     i32.shr_u
    end
-   local.get $3
    i32.or
    f32.reinterpret_i32
   end
@@ -56585,13 +56553,11 @@
                       i32.store offset=4
                       local.get $7
                       call $~lib/typedarray/Int32Array#get:length
-                      local.set $8
                       global.get $~lib/memory/__stack_pointer
                       local.get $6
                       i32.store offset=4
                       local.get $6
                       call $~lib/typedarray/Int32Array#get:length
-                      local.get $8
                       i32.ne
                       if
                        i32.const 0
@@ -56606,13 +56572,11 @@
                       i32.store offset=4
                       local.get $7
                       call $~lib/arraybuffer/ArrayBufferView#get:byteOffset
-                      local.set $8
                       global.get $~lib/memory/__stack_pointer
                       local.get $6
                       i32.store offset=4
                       local.get $6
                       call $~lib/arraybuffer/ArrayBufferView#get:byteOffset
-                      local.get $8
                       i32.ne
                       if
                        i32.const 0
@@ -65867,14 +65831,12 @@
                         local.get $1
                         local.get $2
                         call $~lib/typedarray/Uint8Array#__get
-                        local.set $7
                         global.get $~lib/memory/__stack_pointer
                         local.get $6
                         i32.store offset=4
                         local.get $6
                         local.get $2
                         call $~lib/typedarray/Uint8Array#__get
-                        local.get $7
                         i32.ne
                         if
                          i32.const 0

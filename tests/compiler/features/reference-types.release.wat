@@ -28,6 +28,8 @@
  (export "nonNullReal" (global $features/reference-types/nonNullReal))
  (export "memory" (memory $0))
  (start $~start)
+ (func $features/reference-types/someFunc
+ )
  (func $~start
   (local $0 externref)
   call $features/reference-types/somethingReal
@@ -108,7 +110,5 @@
   call $features/reference-types/external
   call $features/reference-types/external
   call $features/reference-types/external
- )
- (func $features/reference-types/someFunc
  )
 )

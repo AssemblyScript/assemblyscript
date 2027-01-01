@@ -235,6 +235,14 @@
   f32.add
   global.set $binary/f
   global.get $binary/f
+  f32.const 1
+  f32.mul
+  global.set $binary/f
+  global.get $binary/f
+  f32.const 1
+  f32.mul
+  global.set $binary/f
+  global.get $binary/f
   local.tee $0
   local.get $0
   f32.trunc
@@ -251,6 +259,10 @@
   f32.add
   global.set $binary/f
   global.get $binary/f
+  f32.const 1
+  f32.mul
+  global.set $binary/f
+  global.get $binary/f
   local.tee $0
   local.get $0
   f32.trunc
@@ -267,6 +279,14 @@
   f64.add
   global.set $binary/F
   global.get $binary/F
+  f64.const 1
+  f64.mul
+  global.set $binary/F
+  global.get $binary/F
+  f64.const 1
+  f64.mul
+  global.set $binary/F
+  global.get $binary/F
   local.tee $1
   local.get $1
   f64.trunc
@@ -281,6 +301,10 @@
   global.get $binary/F
   f64.const -1
   f64.add
+  global.set $binary/F
+  global.get $binary/F
+  f64.const 1
+  f64.mul
   global.set $binary/F
   global.get $binary/F
   local.tee $1

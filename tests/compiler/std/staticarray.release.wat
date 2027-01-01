@@ -5488,13 +5488,11 @@
    i32.load offset=16
    i32.const 2
    i32.shr_u
-   local.set $7
    global.get $~lib/memory/__stack_pointer
    local.get $0
    i32.store
    local.get $0
    call $~lib/array/Array<i32>#get:length
-   local.get $7
    i32.ne
    if
     i32.const 0
@@ -5519,14 +5517,12 @@
      local.get $6
      local.get $1
      call $~lib/staticarray/StaticArray<i32>#__get
-     local.set $7
      global.get $~lib/memory/__stack_pointer
      local.get $0
      i32.store
      local.get $0
      local.get $1
      call $~lib/array/Array<i32>#__get
-     local.get $7
      i32.ne
      if
       i32.const 0

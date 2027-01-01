@@ -2259,14 +2259,12 @@
    local.get $0
    i32.const 0
    call $~lib/array/Array<issues/1699/MultiAssignmentTest>#__get
-   local.set $1
    global.get $~lib/memory/__stack_pointer
    local.get $0
    i32.store offset=4
    local.get $0
    i32.const 1
    call $~lib/array/Array<issues/1699/MultiAssignmentTest>#__get
-   local.get $1
    i32.ne
    if
     i32.const 0
@@ -2282,14 +2280,12 @@
    local.get $0
    i32.const 2
    call $~lib/array/Array<issues/1699/MultiAssignmentTest>#__get
-   local.set $1
    global.get $~lib/memory/__stack_pointer
    local.get $0
    i32.store offset=4
    local.get $0
    i32.const 1
    call $~lib/array/Array<issues/1699/MultiAssignmentTest>#__get
-   local.get $1
    i32.eq
    if
     i32.const 0
