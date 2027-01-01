@@ -2872,6 +2872,13 @@
    local.get $0
    call $~lib/rt/itcms/__visit
   end
+  global.get $bindings/esm/fn
+  local.tee $1
+  if
+   local.get $1
+   local.get $0
+   call $~lib/rt/itcms/__visit
+  end
   i32.const 528
   local.get $0
   call $~lib/rt/itcms/__visit

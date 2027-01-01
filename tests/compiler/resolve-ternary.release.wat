@@ -1267,6 +1267,10 @@
  (func $~lib/rt/itcms/visitRoots
   (local $0 i32)
   (local $1 i32)
+  i32.const 4496
+  call $~lib/rt/itcms/__visit
+  i32.const 4528
+  call $~lib/rt/itcms/__visit
   i32.const 1472
   call $~lib/rt/itcms/__visit
   i32.const 1280

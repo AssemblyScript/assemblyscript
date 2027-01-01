@@ -2442,6 +2442,13 @@
  )
  (func $~lib/rt/__visit_globals (param $0 i32)
   (local $1 i32)
+  global.get $call-rest/indirect
+  local.tee $1
+  if
+   local.get $1
+   local.get $0
+   call $~lib/rt/itcms/__visit
+  end
   i32.const 32
   local.get $0
   call $~lib/rt/itcms/__visit

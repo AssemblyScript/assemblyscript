@@ -947,6 +947,16 @@
  (func $~lib/rt/itcms/visitRoots
   (local $0 i32)
   (local $1 i32)
+  i32.const 1056
+  call $~lib/rt/itcms/__visit
+  i32.const 1152
+  call $~lib/rt/itcms/__visit
+  i32.const 1184
+  call $~lib/rt/itcms/__visit
+  i32.const 1216
+  call $~lib/rt/itcms/__visit
+  i32.const 1504
+  call $~lib/rt/itcms/__visit
   i32.const 1792
   call $~lib/rt/itcms/__visit
   i32.const 1600

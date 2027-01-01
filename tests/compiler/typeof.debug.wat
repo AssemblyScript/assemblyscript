@@ -2393,6 +2393,13 @@
    local.get $0
    call $~lib/rt/itcms/__visit
   end
+  global.get $typeof/fn
+  local.tee $1
+  if
+   local.get $1
+   local.get $0
+   call $~lib/rt/itcms/__visit
+  end
   global.get $typeof/c
   local.tee $1
   if
