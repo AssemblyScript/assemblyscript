@@ -841,23 +841,14 @@ function builtin_resolveNativeType(
 ): Type | null {
   switch (typeArgument.kind) {
     case TypeKind.I8:
-    case TypeKind.I16:
-    case TypeKind.I32:  return Type.i32;
-    case TypeKind.Isize: if (!resolver.program.options.isWasm64) return Type.i32;
-    case TypeKind.I64:  return Type.i64;
+    case TypeKind.I16: return Type.i32;
+    case TypeKind.Isize: return resolver.program.options.isWasm64 ? Type.i64 : Type.i32;
     case TypeKind.U8:
     case TypeKind.U16:
-    case TypeKind.U32:
     case TypeKind.Bool: return Type.u32;
-    case TypeKind.Usize: if (!resolver.program.options.isWasm64) return Type.u32;
-    case TypeKind.U64:  return Type.u64;
-    case TypeKind.F32:  return Type.f32;
-    case TypeKind.F64:  return Type.f64;
-    case TypeKind.V128: return Type.v128;
-    case TypeKind.Void: return Type.void;
-    default: assert(false);
+    case TypeKind.Usize: return resolver.program.options.isWasm64 ? Type.u64 : Type.u32;
   }
-  return null;
+  return typeArgument;
 }
 builtinTypes.set(CommonNames.native, builtin_resolveNativeType);
 

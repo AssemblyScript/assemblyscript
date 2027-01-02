@@ -57,9 +57,9 @@
  (global $~lib/builtins/f64.MIN_SAFE_INTEGER f64 (f64.const -9007199254740991))
  (global $~lib/builtins/f64.MAX_SAFE_INTEGER f64 (f64.const 9007199254740991))
  (global $~lib/builtins/f64.EPSILON f64 (f64.const 2.220446049250313e-16))
- (global $~lib/memory/__data_end i32 (i32.const 1004))
- (global $~lib/memory/__stack_pointer (mut i32) (i32.const 33772))
- (global $~lib/memory/__heap_base i32 (i32.const 33772))
+ (global $~lib/memory/__data_end i32 (i32.const 1068))
+ (global $~lib/memory/__stack_pointer (mut i32) (i32.const 33836))
+ (global $~lib/memory/__heap_base i32 (i32.const 33836))
  (memory $0 1)
  (data $0 (i32.const 12) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
  (data $1 (i32.const 44) "\1c\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\06\00\00\00a\00b\00c\00\00\00\00\00\00\00")
@@ -88,6 +88,7 @@
  (data $24 (i32.const 892) ",\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\14\00\00\00s\00o\00m\00e\00 \00v\00a\00l\00u\00e\00\00\00\00\00\00\00\00\00")
  (data $25 (i32.const 940) "\1c\00\00\00\00\00\00\00\00\00\00\00\0c\00\00\00\08\00\00\00\02\00\00\00\00\00\00\00\00\00\00\00")
  (data $26 (i32.const 972) "\1c\00\00\00\00\00\00\00\00\00\00\00\r\00\00\00\08\00\00\00\03\00\00\00\00\00\00\00\00\00\00\00")
+ (data $27 (i32.const 1004) "<\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\"\00\00\00r\00e\00f\00_\00e\00x\00t\00e\00r\00n\00 \00|\00 \00n\00u\00l\00l\00\00\00\00\00\00\00\00\00\00\00")
  (table $0 4 4 funcref)
  (elem $0 (i32.const 1) $start:builtins~anonymous|0 $start:builtins~anonymous|1 $start:builtins~anonymous|2)
  (export "test" (func $builtins/test))
@@ -389,8 +390,8 @@
   global.get $~lib/memory/__data_end
   i32.lt_s
   if
-   i32.const 33792
-   i32.const 33840
+   i32.const 33856
+   i32.const 33904
    i32.const 1
    i32.const 1
    call $~lib/builtins/abort
@@ -3623,6 +3624,18 @@
   drop
   i32.const 1
   drop
+  i32.const 1024
+  i32.const 1024
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 96
+   i32.const 659
+   i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
   i32.const 3
   i32.const 2
   i32.const 1
@@ -3633,7 +3646,7 @@
   if
    i32.const 0
    i32.const 96
-   i32.const 663
+   i32.const 666
    i32.const 1
    call $~lib/builtins/abort
    unreachable
@@ -3648,7 +3661,7 @@
   if
    i32.const 0
    i32.const 96
-   i32.const 668
+   i32.const 671
    i32.const 1
    call $~lib/builtins/abort
    unreachable
@@ -3663,7 +3676,7 @@
   if
    i32.const 0
    i32.const 96
-   i32.const 673
+   i32.const 676
    i32.const 1
    call $~lib/builtins/abort
    unreachable
@@ -3678,7 +3691,7 @@
   if
    i32.const 0
    i32.const 96
-   i32.const 678
+   i32.const 681
    i32.const 1
    call $~lib/builtins/abort
    unreachable

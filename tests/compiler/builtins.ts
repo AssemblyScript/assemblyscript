@@ -655,6 +655,9 @@ assert(isInteger<returnof<() => i32>>());
 assert(isManaged<returnof<() => C>>());
 assert(isManaged<ReturnType<() => C>>());
 
+// native<T> should preserve WebAssembly reference types
+assert(nameof<native<externref>>() == nameof<externref>());
+
 // Issue #1537: Make sure temp. locals are not confused
 
 function max3(a: i32, b: i32, c: i32): i32 {

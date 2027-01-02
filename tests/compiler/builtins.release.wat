@@ -9,7 +9,7 @@
  (global $builtins/I (mut i64) (i64.const 0))
  (global $builtins/f (mut f32) (f32.const 0))
  (global $builtins/F (mut f64) (f64.const 0))
- (global $~lib/memory/__stack_pointer (mut i32) (i32.const 34796))
+ (global $~lib/memory/__stack_pointer (mut i32) (i32.const 34860))
  (memory $0 1)
  (data $0 (i32.const 1036) "\1c")
  (data $0.1 (i32.const 1048) "\02")
@@ -65,6 +65,8 @@
  (data $25.1 (i32.const 1976) "\0c\00\00\00\08\00\00\00\02")
  (data $26 (i32.const 1996) "\1c")
  (data $26.1 (i32.const 2008) "\r\00\00\00\08\00\00\00\03")
+ (data $27 (i32.const 2028) "<")
+ (data $27.1 (i32.const 2040) "\02\00\00\00\"\00\00\00r\00e\00f\00_\00e\00x\00t\00e\00r\00n\00 \00|\00 \00n\00u\00l\00l")
  (table $0 4 4 funcref)
  (elem $0 (i32.const 1) $start:builtins~anonymous|0 $start:builtins~anonymous|1 $start:builtins~anonymous|2)
  (export "test" (func $start:builtins~anonymous|1))
@@ -80,11 +82,11 @@
   i32.sub
   global.set $~lib/memory/__stack_pointer
   global.get $~lib/memory/__stack_pointer
-  i32.const 2028
+  i32.const 2092
   i32.lt_s
   if
-   i32.const 34816
-   i32.const 34864
+   i32.const 34880
+   i32.const 34928
    i32.const 1
    i32.const 1
    call $~lib/builtins/abort
@@ -251,11 +253,11 @@
   i32.sub
   global.set $~lib/memory/__stack_pointer
   global.get $~lib/memory/__stack_pointer
-  i32.const 2028
+  i32.const 2092
   i32.lt_s
   if
-   i32.const 34816
-   i32.const 34864
+   i32.const 34880
+   i32.const 34928
    i32.const 1
    i32.const 1
    call $~lib/builtins/abort
@@ -1000,6 +1002,18 @@
    i32.const 1120
    i32.const 629
    i32.const 3
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 2048
+  i32.const 2048
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 1120
+   i32.const 659
+   i32.const 1
    call $~lib/builtins/abort
    unreachable
   end
