@@ -2245,11 +2245,15 @@
     i32.store
     local.get $0
     if
-     local.get $0
-     i32.const 8
-     i32.sub
-     i32.load
-     drop
+     block $__inlined_func$~instanceof|instanceof/C$86
+      local.get $0
+      i32.const 8
+      i32.sub
+      i32.load
+      i32.const 6
+      i32.ne
+      br_if $__inlined_func$~instanceof|instanceof/C$86
+     end
     end
     global.get $~lib/memory/__stack_pointer
     i32.const 4

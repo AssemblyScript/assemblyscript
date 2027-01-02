@@ -881,14 +881,12 @@
       local.get $0
       local.get $3
       call $~lib/array/Array<i32>#__get
-      local.set $4
       global.get $~lib/memory/__stack_pointer
       local.get $1
       i32.store
       local.get $1
       local.get $3
       call $~lib/array/Array<i32>#__get
-      local.get $4
       i32.ne
       br_if $folding-inner0
       local.get $3
@@ -2707,14 +2705,12 @@
        local.get $0
        local.get $2
        call $~lib/array/Array<f32>#__get
-       local.set $3
        global.get $~lib/memory/__stack_pointer
        local.get $1
        i32.store
        local.get $1
        local.get $2
        call $~lib/array/Array<f32>#__get
-       local.get $3
        f32.ne
        br_if $folding-inner0
       end
@@ -3270,14 +3266,12 @@
       local.get $0
       local.get $2
       call $~lib/array/Array<u32>#__get
-      local.set $4
       global.get $~lib/memory/__stack_pointer
       local.get $1
       i32.store
       local.get $1
       local.get $2
       call $~lib/array/Array<u32>#__get
-      local.get $4
       i32.ne
       br_if $folding-inner0
       local.get $2
@@ -3651,14 +3645,12 @@
       local.get $0
       local.get $2
       call $~lib/array/Array<u8>#__get
-      local.set $4
       global.get $~lib/memory/__stack_pointer
       local.get $1
       i32.store
       local.get $1
       local.get $2
       call $~lib/array/Array<u8>#__get
-      local.get $4
       i32.ne
       br_if $folding-inner0
       local.get $2
@@ -26433,14 +26425,12 @@
          local.get $0
          local.get $2
          call $~lib/array/Array<f64>#__get
-         local.set $7
          global.get $~lib/memory/__stack_pointer
          local.get $3
          i32.store
          local.get $3
          local.get $2
          call $~lib/array/Array<f64>#__get
-         local.get $7
          f64.ne
          br_if $folding-inner01
         end

@@ -96,7 +96,7 @@
     if (result i64)
      local.get $5
      i64.const 1
-     local.get $10
+     i64.const 0
      local.get $5
      i64.const 12
      i64.shl
@@ -118,7 +118,7 @@
     if (result i64)
      local.get $8
      i64.const 1
-     local.get $9
+     i64.const 0
      local.get $8
      i64.const 12
      i64.shl
@@ -229,18 +229,19 @@
    f64.ne
    br_if $__inlined_func$std/mod/check<f64>
    drop
-   f64.const 1
-   local.get $2
-   f64.div
-   f64.const 1
-   local.get $4
-   f64.div
-   f64.eq
    local.get $2
    f64.const 0
    f64.eq
-   br_if $__inlined_func$std/mod/check<f64>
-   drop
+   if
+    f64.const 1
+    local.get $2
+    f64.div
+    f64.const 1
+    local.get $4
+    f64.div
+    f64.eq
+    br $__inlined_func$std/mod/check<f64>
+   end
    local.get $2
    local.get $4
    f64.eq
@@ -258,18 +259,19 @@
     f64.ne
     br_if $__inlined_func$std/mod/check<f64>$1
     drop
-    f64.const 1
-    local.get $2
-    f64.div
-    f64.const 1
-    local.get $0
-    f64.div
-    f64.eq
     local.get $2
     f64.const 0
     f64.eq
-    br_if $__inlined_func$std/mod/check<f64>$1
-    drop
+    if
+     f64.const 1
+     local.get $2
+     f64.div
+     f64.const 1
+     local.get $0
+     f64.div
+     f64.eq
+     br $__inlined_func$std/mod/check<f64>$1
+    end
     local.get $0
     local.get $2
     f64.eq
@@ -355,7 +357,6 @@
     local.get $4
     i32.const -2147483648
     i32.and
-    local.set $6
     local.get $9
     if (result i32)
      local.get $4
@@ -366,7 +367,7 @@
     else
      local.get $4
      i32.const 1
-     local.get $9
+     i32.const 0
      local.get $4
      i32.const 9
      i32.shl
@@ -387,7 +388,7 @@
     else
      local.get $7
      i32.const 1
-     local.get $8
+     i32.const 0
      local.get $7
      i32.const 9
      i32.shl
@@ -478,7 +479,6 @@
      i32.sub
      i32.shr_u
     end
-    local.get $6
     i32.or
     f32.reinterpret_i32
    end
@@ -490,18 +490,19 @@
    f32.ne
    br_if $__inlined_func$std/mod/check<f32>$2
    drop
-   f32.const 1
-   local.get $2
-   f32.div
-   f32.const 1
-   local.get $0
-   f32.div
-   f32.eq
    local.get $2
    f32.const 0
    f32.eq
-   br_if $__inlined_func$std/mod/check<f32>$2
-   drop
+   if
+    f32.const 1
+    local.get $2
+    f32.div
+    f32.const 1
+    local.get $0
+    f32.div
+    f32.eq
+    br $__inlined_func$std/mod/check<f32>$2
+   end
    local.get $0
    local.get $2
    f32.eq

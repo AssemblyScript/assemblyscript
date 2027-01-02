@@ -2832,14 +2832,12 @@
   i32.const 20
   i32.sub
   i32.load offset=16
-  local.set $0
   global.get $~lib/memory/__stack_pointer
   i32.const 1824
   i32.store
   i32.const 1824
   i32.const 1
   call $~lib/string/String.UTF8.byteLength
-  local.get $0
   i32.ne
   if
    i32.const 0

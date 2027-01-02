@@ -67,6 +67,10 @@
   global.get $~lib/memory/__stack_pointer
   local.get $1
   i32.store
+  block $__inlined_func$return/testVoidReturnFunction$1
+   local.get $0
+   br_if $__inlined_func$return/testVoidReturnFunction$1
+  end
   local.get $1
   i32.load
   call_indirect (type $0)

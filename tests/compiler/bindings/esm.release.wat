@@ -3589,13 +3589,11 @@
    global.get $~lib/memory/__stack_pointer
    local.get $0
    call $~lib/array/Array<i32>#get:length
-   local.set $4
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store
    local.get $1
    call $~lib/array/Array<i32>#get:length
-   local.get $4
    i32.add
    local.set $4
    global.get $~lib/memory/__stack_pointer
@@ -3843,13 +3841,11 @@
    global.get $~lib/memory/__stack_pointer
    local.get $0
    call $~lib/array/Array<i32>#get:length
-   local.set $4
    global.get $~lib/memory/__stack_pointer
    local.get $1
    i32.store
    local.get $1
    call $~lib/array/Array<i32>#get:length
-   local.get $4
    i32.add
    local.set $5
    global.get $~lib/memory/__stack_pointer

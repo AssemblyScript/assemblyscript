@@ -289,9 +289,7 @@
    i64.and
    i32.wrap_i64
    local.tee $3
-   local.get $3
    i32.const 1
-   i32.add
    local.get $3
    select
    i32.sub
@@ -383,9 +381,7 @@
    i32.const 255
    i32.and
    local.tee $3
-   local.get $3
    i32.const 1
-   i32.add
    local.get $3
    select
    i32.sub
@@ -1391,7 +1387,7 @@
    if (result i64)
     local.get $4
     i64.const 1
-    local.get $10
+    i64.const 0
     local.get $4
     i64.const 12
     i64.shl
@@ -1413,7 +1409,7 @@
    if (result i64)
     local.get $7
     i64.const 1
-    local.get $9
+    i64.const 0
     local.get $7
     i64.const 12
     i64.shl
@@ -2105,7 +2101,6 @@
   local.get $3
   i32.const -2147483648
   i32.and
-  local.set $5
   local.get $8
   if (result i32)
    local.get $3
@@ -2230,7 +2225,6 @@
    i32.sub
    i32.shr_u
   end
-  local.get $5
   i32.or
   f32.reinterpret_i32
  )
@@ -4949,23 +4943,24 @@
      i32.ge_u
      br_if $~lib/util/math/exp_inline|inlined.0
      drop
-     f64.const -0
-     f64.const 0
-     local.get $4
-     select
-     f64.const -inf
-     f64.const inf
-     local.get $4
-     select
-     local.get $2
-     i64.const 0
-     i64.lt_s
-     select
      local.get $3
      i32.const 1033
      i32.ge_u
-     br_if $~lib/util/math/exp_inline|inlined.0
-     drop
+     if
+      f64.const -0
+      f64.const 0
+      local.get $4
+      select
+      f64.const -inf
+      f64.const inf
+      local.get $4
+      select
+      local.get $2
+      i64.const 0
+      i64.lt_s
+      select
+      br $~lib/util/math/exp_inline|inlined.0
+     end
      i32.const 0
      local.set $3
     end
@@ -7435,7 +7430,7 @@
   (local $5 f64)
   (local $6 f64)
   (local $7 i32)
-  block $~lib/util/math/log_lut|inlined.0 (result f64)
+  block $~lib/util/math/log_lut|inlined.0
    local.get $0
    i64.reinterpret_f64
    local.tee $1
@@ -7526,6 +7521,7 @@
     f64.add
     local.get $6
     f64.add
+    local.set $0
     br $~lib/util/math/log_lut|inlined.0
    end
    local.get $1
@@ -7538,23 +7534,23 @@
    i32.const 32736
    i32.ge_u
    if
-    f64.const -1
-    local.get $0
-    local.get $0
-    f64.mul
-    f64.div
     local.get $1
     i64.const 1
     i64.shl
     i64.eqz
-    br_if $~lib/util/math/log_lut|inlined.0
-    drop
-    local.get $0
+    if
+     f64.const -1
+     local.get $0
+     local.get $0
+     f64.mul
+     f64.div
+     local.set $0
+     br $~lib/util/math/log_lut|inlined.0
+    end
     local.get $1
     i64.const 9218868437227405312
     i64.eq
     br_if $~lib/util/math/log_lut|inlined.0
-    drop
     i32.const 1
     local.get $2
     i32.const 32752
@@ -7572,6 +7568,7 @@
      local.tee $0
      local.get $0
      f64.div
+     local.set $0
      br $~lib/util/math/log_lut|inlined.0
     end
     local.get $0
@@ -7665,7 +7662,9 @@
    f64.add
    local.get $6
    f64.add
+   local.set $0
   end
+  local.get $0
  )
  (func $~lib/math/NativeMathf.acos (param $0 f32) (result f32)
   (local $1 i32)
@@ -7832,17 +7831,18 @@
   (local $4 i64)
   block $__inlined_func$~lib/math/NativeMath.acosh$8 (result f64)
    local.get $0
-   local.get $0
-   f64.sub
-   f64.const 0
-   f64.div
-   local.get $0
    i64.reinterpret_f64
    local.tee $4
    i64.const 4607182418800017408
    i64.lt_s
-   br_if $__inlined_func$~lib/math/NativeMath.acosh$8
-   drop
+   if
+    local.get $0
+    local.get $0
+    f64.sub
+    f64.const 0
+    f64.div
+    br $__inlined_func$~lib/math/NativeMath.acosh$8
+   end
    local.get $4
    i64.const 52
    i64.shr_u
@@ -9225,7 +9225,7 @@
   (local $8 f64)
   (local $9 f64)
   (local $10 i32)
-  block $~lib/util/math/log2_lut|inlined.0 (result f64)
+  block $~lib/util/math/log2_lut|inlined.0
    local.get $0
    i64.reinterpret_f64
    local.tee $1
@@ -9312,6 +9312,7 @@
     f64.mul
     f64.add
     f64.add
+    local.set $0
     br $~lib/util/math/log2_lut|inlined.0
    end
    local.get $1
@@ -9324,23 +9325,23 @@
    i32.const 32736
    i32.ge_u
    if
-    f64.const -1
-    local.get $0
-    local.get $0
-    f64.mul
-    f64.div
     local.get $1
     i64.const 1
     i64.shl
     i64.eqz
-    br_if $~lib/util/math/log2_lut|inlined.0
-    drop
-    local.get $0
+    if
+     f64.const -1
+     local.get $0
+     local.get $0
+     f64.mul
+     f64.div
+     local.set $0
+     br $~lib/util/math/log2_lut|inlined.0
+    end
     local.get $1
     i64.const 9218868437227405312
     i64.eq
     br_if $~lib/util/math/log2_lut|inlined.0
-    drop
     i32.const 1
     local.get $2
     i32.const 32752
@@ -9358,6 +9359,7 @@
      local.tee $0
      local.get $0
      f64.div
+     local.set $0
      br $~lib/util/math/log2_lut|inlined.0
     end
     local.get $0
@@ -9466,7 +9468,9 @@
    f64.add
    local.get $7
    f64.add
+   local.set $0
   end
+  local.get $0
  )
  (func $std/math/test_log2f (param $0 f32) (param $1 f32) (param $2 f32) (result i32)
   (local $3 i32)
@@ -9588,7 +9592,7 @@
   (local $8 f32)
   (local $9 f32)
   (local $10 f32)
-  block $__inlined_func$~lib/math/NativeMathf.log10$25 (result f32)
+  block $__inlined_func$~lib/math/NativeMathf.log10$25
    local.get $0
    i32.reinterpret_f32
    local.tee $3
@@ -9600,25 +9604,29 @@
    i32.lt_u
    i32.or
    if
-    f32.const -1
-    local.get $0
-    local.get $0
-    f32.mul
-    f32.div
     local.get $3
     i32.const 1
     i32.shl
     i32.eqz
-    br_if $__inlined_func$~lib/math/NativeMathf.log10$25
-    drop
-    local.get $0
-    local.get $0
-    f32.sub
-    f32.const 0
-    f32.div
+    if
+     f32.const -1
+     local.get $0
+     local.get $0
+     f32.mul
+     f32.div
+     local.set $0
+     br $__inlined_func$~lib/math/NativeMathf.log10$25
+    end
     local.get $4
-    br_if $__inlined_func$~lib/math/NativeMathf.log10$25
-    drop
+    if
+     local.get $0
+     local.get $0
+     f32.sub
+     f32.const 0
+     f32.div
+     local.set $0
+     br $__inlined_func$~lib/math/NativeMathf.log10$25
+    end
     i32.const -25
     local.set $6
     local.get $0
@@ -9631,15 +9639,14 @@
     i32.const 2139095040
     i32.ge_u
     if
-     local.get $0
      br $__inlined_func$~lib/math/NativeMathf.log10$25
     else
      f32.const 0
+     local.set $0
      local.get $3
      i32.const 1065353216
      i32.eq
      br_if $__inlined_func$~lib/math/NativeMathf.log10$25
-     drop
     end
    end
    local.get $3
@@ -9731,7 +9738,9 @@
    f32.const 0.3010292053222656
    f32.mul
    f32.add
+   local.set $0
   end
+  local.get $0
   local.get $1
   local.get $2
   call $std/math/check<f32>
@@ -9763,25 +9772,27 @@
    i32.lt_u
    i32.or
    if
-    f64.const -1
-    local.get $0
-    local.get $0
-    f64.mul
-    f64.div
     local.get $4
     i64.const 1
     i64.shl
     i64.eqz
-    br_if $__inlined_func$~lib/math/NativeMath.log10$1
-    drop
-    local.get $0
-    local.get $0
-    f64.sub
-    f64.const 0
-    f64.div
+    if
+     f64.const -1
+     local.get $0
+     local.get $0
+     f64.mul
+     f64.div
+     br $__inlined_func$~lib/math/NativeMath.log10$1
+    end
     local.get $6
-    br_if $__inlined_func$~lib/math/NativeMath.log10$1
-    drop
+    if
+     local.get $0
+     local.get $0
+     f64.sub
+     f64.const 0
+     f64.div
+     br $__inlined_func$~lib/math/NativeMath.log10$1
+    end
     i32.const -54
     local.set $5
     local.get $0

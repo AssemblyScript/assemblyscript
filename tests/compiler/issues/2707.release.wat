@@ -1188,11 +1188,9 @@
   i32.const 20
   i32.add
   local.tee $0
-  i64.const 0
-  i64.store align=1
-  local.get $0
-  i64.const 0
-  i64.store offset=8 align=1
+  i32.const 0
+  i32.const 16
+  memory.fill
   local.get $0
  )
  (func $~start

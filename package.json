@@ -25,7 +25,7 @@
   },
   "engineStrict": true,
   "dependencies": {
-    "binaryen": "131.0.0-nightly.20260721",
+    "binaryen": "134.0.0",
     "long": "^5.2.4"
   },
   "devDependencies": {
