@@ -1818,14 +1818,15 @@ export class Compiler extends DiagnosticEmitter {
     if (instance.hasNestedFunctions && !instance.closureEnvLocal) {
       instance.closureEnvLocal = flow.addScopedLocal("$closureEnv", this.options.usizeType);
     }
-    if (instance.preCapturedNames && instance.preCapturedNames.size > 0) {
+    let preCapturedNames = instance.preCapturedNames;
+    if (preCapturedNames && preCapturedNames.size > 0) {
       instance.envLocal = flow.addScopedLocal("$env", this.options.usizeType);
       let signature = instance.signature;
       let hasThis = signature.thisType != null;
       let numParams = signature.parameterTypes.length;
       for (let i = 0; i < numParams + (hasThis ? 1 : 0); ++i) {
         let local = instance.localsByIndex[i];
-        if (local && instance.preCapturedNames.has(local.name)) {
+        if (local && preCapturedNames.has(local.name)) {
           this.markLocalCaptured(local, instance);
         }
       }
@@ -1862,16 +1863,22 @@ export class Compiler extends DiagnosticEmitter {
     // enclosing environment first (from the global set at the call site),
     // then allocate this function's own environment so declarations in
     // the body can store into it.
-    if (instance.closureEnvLocal || (instance.envLocal && instance.capturedLocals && instance.capturedLocals.size > 0)) {
+    let closureEnvLocal = instance.closureEnvLocal;
+    let envLocal = instance.envLocal;
+    let capturedLocals = instance.capturedLocals;
+    let hasCapturedLocals = capturedLocals != null && capturedLocals.size > 0;
+    let hasClosureEnvLocal = closureEnvLocal != null;
+    let hasEnvLocal = envLocal != null;
+    if (hasClosureEnvLocal || (hasEnvLocal && hasCapturedLocals)) {
       let prepend = new Array<ExpressionRef>();
-      if (instance.closureEnvLocal) {
+      if (hasClosureEnvLocal) {
         prepend.push(module.local_set(
-          instance.closureEnvLocal.index,
+          assert(closureEnvLocal).index,
           module.global_get(this.ensureClosureEnvironmentGlobal(), this.options.sizeTypeRef),
           false
         ));
       }
-      if (instance.envLocal && instance.capturedLocals && instance.capturedLocals.size > 0) {
+      if (hasEnvLocal && hasCapturedLocals) {
         prepend.push(this.compileClosureEnvironmentAllocation(instance));
       }
       for (let i = prepend.length - 1; i >= 0; --i) {
@@ -3297,7 +3304,8 @@ export class Compiler extends DiagnosticEmitter {
         }
         // Closures: flag this local as captured if a nested function
         // captures it, so its initializer stores into the env slot.
-        if (flow.targetFunction.preCapturedNames && flow.targetFunction.preCapturedNames.has(name)) {
+        let preCapturedNames = flow.targetFunction.preCapturedNames;
+        if (preCapturedNames && preCapturedNames.has(name)) {
           this.markLocalCaptured(local, flow.targetFunction);
         }
         // Closures: a captured local declared inside a loop gets a
@@ -7331,7 +7339,7 @@ export class Compiler extends DiagnosticEmitter {
     local.isCaptured = true;
     local.envOwner = owner;
     if (!owner.capturedLocals) owner.capturedLocals = new Map();
-    let capturedLocals = owner.capturedLocals;
+    let capturedLocals = assert(owner.capturedLocals);
     if (!capturedLocals.has(local)) {
       let slot = capturedLocals.size;
       capturedLocals.set(local, slot);
@@ -7357,7 +7365,8 @@ export class Compiler extends DiagnosticEmitter {
     }
     this.collectDeclarationNames(declaration.body, rootScope);
     let scopes: Set<string>[] = [rootScope];
-    if (declaration.body) this.scanCaptures(declaration.body, scopes, captured, instance);
+    let body = declaration.body;
+    if (body) this.scanCaptures(body, scopes, captured, instance);
     instance.preCapturedNames = captured;
   }
 
@@ -7419,8 +7428,10 @@ export class Compiler extends DiagnosticEmitter {
       case NodeKind.Try: {
         let stmt = <TryStatement>node;
         for (let j = 0, m = stmt.bodyStatements.length; j < m; ++j) this.collectDeclarationNames(stmt.bodyStatements[j], out);
-        if (stmt.catchStatements) for (let j = 0, m = stmt.catchStatements.length; j < m; ++j) this.collectDeclarationNames(stmt.catchStatements[j], out);
-        if (stmt.finallyStatements) for (let j = 0, m = stmt.finallyStatements.length; j < m; ++j) this.collectDeclarationNames(stmt.finallyStatements[j], out);
+        let catchStatements = stmt.catchStatements;
+        if (catchStatements) for (let j = 0, m = catchStatements.length; j < m; ++j) this.collectDeclarationNames(catchStatements[j], out);
+        let finallyStatements = stmt.finallyStatements;
+        if (finallyStatements) for (let j = 0, m = finallyStatements.length; j < m; ++j) this.collectDeclarationNames(finallyStatements[j], out);
         return;
       }
       default:
@@ -7449,9 +7460,10 @@ export class Compiler extends DiagnosticEmitter {
         let decl = (<FunctionExpression>node).declaration;
         let scope = new Set<string>();
         for (let i = 0, k = decl.signature.parameters.length; i < k; ++i) scope.add(decl.signature.parameters[i].name.text);
-        if (decl.body) this.collectDeclarationNames(decl.body, scope);
+        let body = decl.body;
+        if (body) this.collectDeclarationNames(body, scope);
         scopes.push(scope);
-        if (decl.body) this.scanCaptures(decl.body, scopes, captured, instance);
+        if (body) this.scanCaptures(body, scopes, captured, instance);
         scopes.pop();
         return;
       }
@@ -7461,9 +7473,10 @@ export class Compiler extends DiagnosticEmitter {
         scopes[scopes.length - 1].add(decl.name.text);
         let scope = new Set<string>();
         for (let i = 0, k = decl.signature.parameters.length; i < k; ++i) scope.add(decl.signature.parameters[i].name.text);
-        if (decl.body) this.collectDeclarationNames(decl.body, scope);
+        let body = decl.body;
+        if (body) this.collectDeclarationNames(body, scope);
         scopes.push(scope);
-        if (decl.body) this.scanCaptures(decl.body, scopes, captured, instance);
+        if (body) this.scanCaptures(body, scopes, captured, instance);
         scopes.pop();
         return;
       }
@@ -7487,7 +7500,8 @@ export class Compiler extends DiagnosticEmitter {
       case NodeKind.Variable: {
         for (let _values = (<VariableStatement>node).declarations, i = 0, k = _values.length; i < k; ++i) {
           let decl = <VariableDeclaration>unchecked(_values[i]);
-          if (decl.initializer) this.scanCaptures(decl.initializer, scopes, captured, instance);
+          let initializer = decl.initializer;
+          if (initializer) this.scanCaptures(initializer, scopes, captured, instance);
           scopes[scopes.length - 1].add(decl.name.text);
         }
         return;
@@ -7501,7 +7515,8 @@ export class Compiler extends DiagnosticEmitter {
         let stmt = <IfStatement>node;
         this.scanCaptures(stmt.condition, scopes, captured, instance);
         this.scanCaptures(stmt.ifTrue, scopes, captured, instance);
-        if (stmt.ifFalse) this.scanCaptures(stmt.ifFalse, scopes, captured, instance);
+        let ifFalse = stmt.ifFalse;
+        if (ifFalse) this.scanCaptures(ifFalse, scopes, captured, instance);
         return;
       }
       case NodeKind.While: {
@@ -7518,9 +7533,12 @@ export class Compiler extends DiagnosticEmitter {
       }
       case NodeKind.For: {
         let stmt = <ForStatement>node;
-        if (stmt.initializer) this.scanCaptures(stmt.initializer, scopes, captured, instance);
-        if (stmt.condition) this.scanCaptures(stmt.condition, scopes, captured, instance);
-        if (stmt.incrementor) this.scanCaptures(stmt.incrementor, scopes, captured, instance);
+        let initializer = stmt.initializer;
+        if (initializer) this.scanCaptures(initializer, scopes, captured, instance);
+        let condition = stmt.condition;
+        if (condition) this.scanCaptures(condition, scopes, captured, instance);
+        let incrementor = stmt.incrementor;
+        if (incrementor) this.scanCaptures(incrementor, scopes, captured, instance);
         this.scanCaptures(stmt.body, scopes, captured, instance);
         return;
       }
@@ -7535,7 +7553,9 @@ export class Compiler extends DiagnosticEmitter {
         let stmt = <SwitchStatement>node;
         this.scanCaptures(stmt.condition, scopes, captured, instance);
         for (let _values = stmt.cases, i = 0, k = _values.length; i < k; ++i) {
-          let switchCase = <SwitchCase>unchecked(_values[i]); if (switchCase.label) this.scanCaptures(switchCase.label, scopes, captured, instance);
+          let switchCase = <SwitchCase>unchecked(_values[i]);
+          let label = switchCase.label;
+          if (label) this.scanCaptures(label, scopes, captured, instance);
           for (let j = 0, m = switchCase.statements.length; j < m; ++j) this.scanCaptures(switchCase.statements[j], scopes, captured, instance);
         }
         return;
@@ -7543,8 +7563,10 @@ export class Compiler extends DiagnosticEmitter {
       case NodeKind.Try: {
         let stmt = <TryStatement>node;
         for (let j = 0, m = stmt.bodyStatements.length; j < m; ++j) this.scanCaptures(stmt.bodyStatements[j], scopes, captured, instance);
-        if (stmt.catchStatements) for (let j = 0, m = stmt.catchStatements.length; j < m; ++j) this.scanCaptures(stmt.catchStatements[j], scopes, captured, instance);
-        if (stmt.finallyStatements) for (let j = 0, m = stmt.finallyStatements.length; j < m; ++j) this.scanCaptures(stmt.finallyStatements[j], scopes, captured, instance);
+        let catchStatements = stmt.catchStatements;
+        if (catchStatements) for (let j = 0, m = catchStatements.length; j < m; ++j) this.scanCaptures(catchStatements[j], scopes, captured, instance);
+        let finallyStatements = stmt.finallyStatements;
+        if (finallyStatements) for (let j = 0, m = finallyStatements.length; j < m; ++j) this.scanCaptures(finallyStatements[j], scopes, captured, instance);
         return;
       }
       case NodeKind.Throw: {
@@ -7655,13 +7677,14 @@ export class Compiler extends DiagnosticEmitter {
     for (let i = 0, k = declaration.signature.parameters.length; i < k; ++i) {
       ownNames.add(declaration.signature.parameters[i].name.text);
     }
-    if (declaration.body) this.collectDeclarationNames(declaration.body, ownNames);
+    let body = declaration.body;
+    if (body) this.collectDeclarationNames(body, ownNames);
     // Parameter defaults are evaluated in the enclosing scope.
     for (let i = 0, k = declaration.signature.parameters.length; i < k; ++i) {
       let initializer = declaration.signature.parameters[i].initializer;
       if (initializer) this.analyzeCaptureNode(initializer, outerFlow, captures, ownNames);
     }
-    if (declaration.body) this.analyzeCaptureNode(declaration.body, outerFlow, captures, ownNames);
+    if (body) this.analyzeCaptureNode(body, outerFlow, captures, ownNames);
   }
 
   private analyzeCaptureNode(node: Node, outerFlow: Flow, captures: Map<Local, i32>, ownNames: Set<string>): void {
@@ -7728,7 +7751,8 @@ export class Compiler extends DiagnosticEmitter {
         let stmt = <IfStatement>node;
         this.analyzeCaptureNode(stmt.condition, outerFlow, captures, ownNames);
         this.analyzeCaptureNode(stmt.ifTrue, outerFlow, captures, ownNames);
-        if (stmt.ifFalse) this.analyzeCaptureNode(stmt.ifFalse, outerFlow, captures, ownNames);
+        let ifFalse = stmt.ifFalse;
+        if (ifFalse) this.analyzeCaptureNode(ifFalse, outerFlow, captures, ownNames);
         return;
       }
       case NodeKind.While: {
@@ -7745,9 +7769,12 @@ export class Compiler extends DiagnosticEmitter {
       }
       case NodeKind.For: {
         let stmt = <ForStatement>node;
-        if (stmt.initializer) this.analyzeCaptureNode(stmt.initializer, outerFlow, captures, ownNames);
-        if (stmt.condition) this.analyzeCaptureNode(stmt.condition, outerFlow, captures, ownNames);
-        if (stmt.incrementor) this.analyzeCaptureNode(stmt.incrementor, outerFlow, captures, ownNames);
+        let initializer = stmt.initializer;
+        if (initializer) this.analyzeCaptureNode(initializer, outerFlow, captures, ownNames);
+        let condition = stmt.condition;
+        if (condition) this.analyzeCaptureNode(condition, outerFlow, captures, ownNames);
+        let incrementor = stmt.incrementor;
+        if (incrementor) this.analyzeCaptureNode(incrementor, outerFlow, captures, ownNames);
         this.analyzeCaptureNode(stmt.body, outerFlow, captures, ownNames);
         return;
       }
@@ -7762,7 +7789,7 @@ export class Compiler extends DiagnosticEmitter {
         let stmt = <SwitchStatement>node;
         this.analyzeCaptureNode(stmt.condition, outerFlow, captures, ownNames);
         for (let _values = stmt.cases, i = 0, k = _values.length; i < k; ++i) {
-          let switchCase = <SwitchCase>unchecked(_values[i]); if (switchCase.label) this.analyzeCaptureNode(switchCase.label, outerFlow, captures, ownNames);
+          let switchCase = <SwitchCase>unchecked(_values[i]); let label = switchCase.label; if (label) this.analyzeCaptureNode(label, outerFlow, captures, ownNames);
           for (let j = 0, m = switchCase.statements.length; j < m; ++j) this.analyzeCaptureNode(switchCase.statements[j], outerFlow, captures, ownNames);
         }
         return;
@@ -7770,8 +7797,10 @@ export class Compiler extends DiagnosticEmitter {
       case NodeKind.Try: {
         let stmt = <TryStatement>node;
         for (let j = 0, m = stmt.bodyStatements.length; j < m; ++j) this.analyzeCaptureNode(stmt.bodyStatements[j], outerFlow, captures, ownNames);
-        if (stmt.catchStatements) for (let j = 0, m = stmt.catchStatements.length; j < m; ++j) this.analyzeCaptureNode(stmt.catchStatements[j], outerFlow, captures, ownNames);
-        if (stmt.finallyStatements) for (let j = 0, m = stmt.finallyStatements.length; j < m; ++j) this.analyzeCaptureNode(stmt.finallyStatements[j], outerFlow, captures, ownNames);
+        let catchStatements = stmt.catchStatements;
+        if (catchStatements) for (let j = 0, m = catchStatements.length; j < m; ++j) this.analyzeCaptureNode(catchStatements[j], outerFlow, captures, ownNames);
+        let finallyStatements = stmt.finallyStatements;
+        if (finallyStatements) for (let j = 0, m = finallyStatements.length; j < m; ++j) this.analyzeCaptureNode(finallyStatements[j], outerFlow, captures, ownNames);
         return;
       }
       case NodeKind.Throw: {
@@ -7922,8 +7951,9 @@ export class Compiler extends DiagnosticEmitter {
     // parent = the enclosing environment cached at entry in this
     // function's closureEnvLocal (the only enclosing env reachable
     // from this function's frame).
-    let parentExpr: ExpressionRef = instance.closureEnvLocal
-      ? module.local_get(instance.closureEnvLocal.index, sizeTypeRef)
+    let closureEnvLocal = instance.closureEnvLocal;
+    let parentExpr: ExpressionRef = closureEnvLocal
+      ? module.local_get(closureEnvLocal.index, sizeTypeRef)
       : (options.isWasm64 ? module.i64(0) : module.i32(0));
     stmts.push(module.store(usizeType.byteSize,
       module.local_get(envTemp.index, sizeTypeRef), parentExpr, sizeTypeRef,
@@ -7988,8 +8018,9 @@ export class Compiler extends DiagnosticEmitter {
     let sizeTypeRef = this.options.sizeTypeRef;
     let envInstance = this.closureEnvInstance();
     let owner = assert(local.envOwner);
-    if (owner == currentFunc && currentFunc.envLocal) {
-      return module.local_get(currentFunc.envLocal.index, sizeTypeRef);
+    let envLocal = currentFunc.envLocal;
+    if (owner == currentFunc && envLocal) {
+      return module.local_get(envLocal.index, sizeTypeRef);
     }
     let closureEnvLocal = assert(currentFunc.closureEnvLocal, "closure access without cached environment");
     let envExpr: ExpressionRef = module.local_get(closureEnvLocal.index, sizeTypeRef);
@@ -7998,7 +8029,8 @@ export class Compiler extends DiagnosticEmitter {
     let depth = 0;
     let func: Function | null = currentFunc.outerFunction;
     while (func && func != owner) {
-      if (func.capturedLocals && func.capturedLocals.size > 0) depth++;
+      let capturedLocals = func.capturedLocals;
+      if (capturedLocals && capturedLocals.size > 0) depth++;
       func = func.outerFunction;
     }
     for (let i = 0; i < depth; ++i) {
@@ -8057,20 +8089,21 @@ export class Compiler extends DiagnosticEmitter {
     // Walk up through intermediate functions that do not own an
     // environment themselves: the env to link is the nearest
     // enclosing function's env (its own, or the one it cached).
-    let envPtrExpr: ExpressionRef | null = null;
+    let envPtrExpr: ExpressionRef = options.isWasm64 ? module.i64(0) : module.i32(0);
     let func: Function | null = outerFunc;
     while (func) {
-      if (func.envLocal) {
-        envPtrExpr = module.local_get(func.envLocal.index, sizeTypeRef);
+      let envLocal = func.envLocal;
+      if (envLocal) {
+        envPtrExpr = module.local_get(envLocal.index, sizeTypeRef);
         break;
       }
-      if (func.closureEnvLocal) {
-        envPtrExpr = module.local_get(func.closureEnvLocal.index, sizeTypeRef);
+      let closureEnvLocal = func.closureEnvLocal;
+      if (closureEnvLocal) {
+        envPtrExpr = module.local_get(closureEnvLocal.index, sizeTypeRef);
         break;
       }
       func = func.outerFunction;
     }
-    if (!envPtrExpr) envPtrExpr = options.isWasm64 ? module.i64(0) : module.i32(0);
     stmts.push(module.store(usizeType.byteSize, module.local_get(funcPtrLocal.index, sizeTypeRef), envPtrExpr, sizeTypeRef, rtInstance.offsetof("_env")));
     stmts.push(module.local_get(funcPtrLocal.index, sizeTypeRef));
     this.currentType = instance.type;
@@ -8216,7 +8249,8 @@ export class Compiler extends DiagnosticEmitter {
     let offset = this.ensureRuntimeFunction(instance); // reports
     // Closures and env-passing intermediates both need a Function
     // object with _env wired to the enclosing environment.
-    if ((instance.capturedLocals && instance.capturedLocals.size > 0) || instance.hasNestedFunctions) {
+    let capturedLocals = instance.capturedLocals;
+    if ((capturedLocals && capturedLocals.size > 0) || instance.hasNestedFunctions) {
       return this.compileClosureFunctionCreation(instance, sourceFunction);
     }
     let expr = this.options.isWasm64
