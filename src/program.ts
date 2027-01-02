@@ -543,6 +543,30 @@ export class Program extends DiagnosticEmitter {
   }
   private _functionPrototype: ClassPrototype | null = null;
 
+  /** Gets the standard `ClosureEnv` prototype. */
+  get closureEnvPrototype(): ClassPrototype {
+    let cached = this._closureEnvPrototype;
+    if (!cached) this._closureEnvPrototype = cached = <ClassPrototype>this.require(CommonNames.ClosureEnv, ElementKind.ClassPrototype);
+    return cached;
+  }
+  private _closureEnvPrototype: ClassPrototype | null = null;
+
+  /** Gets the standard `ClosureSlot` prototype. */
+  get closureSlotPrototype(): ClassPrototype {
+    let cached = this._closureSlotPrototype;
+    if (!cached) this._closureSlotPrototype = cached = <ClassPrototype>this.require(CommonNames.ClosureSlot, ElementKind.ClassPrototype);
+    return cached;
+  }
+  private _closureSlotPrototype: ClassPrototype | null = null;
+
+  /** Gets the standard `ClosureSlotBase` prototype. */
+  get closureSlotBasePrototype(): ClassPrototype {
+    let cached = this._closureSlotBasePrototype;
+    if (!cached) this._closureSlotBasePrototype = cached = <ClassPrototype>this.require(CommonNames.ClosureSlotBase, ElementKind.ClassPrototype);
+    return cached;
+  }
+  private _closureSlotBasePrototype: ClassPrototype | null = null;
+
   /** Gets the standard `Int8Array` prototype. */
   get int8ArrayPrototype(): ClassPrototype {
     let cached = this._int8ArrayPrototype;
@@ -3659,6 +3683,16 @@ export class Local extends VariableLikeElement {
   /** Original name of the (temporary) local. */
   private originalName: string;
 
+  /** Whether this local is captured by a closure. */
+  isCaptured: bool = false;
+
+  /** Environment slot index if captured, -1 otherwise. */
+  envSlotIndex: i32 = -1;
+
+  /** The function whose environment this local is stored in. Set when captured. */
+  envOwner: Function | null = null;
+
+
   /** Constructs a new local variable. */
   constructor(
     /** Simple name. */
@@ -3815,6 +3849,26 @@ export class Function extends TypedElement {
   nextInlineId: i32 = 0;
   /** Counting id of anonymous inner functions. */
   nextAnonymousId: i32 = 0;
+
+  // Closure support (feature-gated; see features/closures/PLAN.md)
+
+  /** Set of locals from outer scopes that this function captures. Maps Local to slot index. */
+  capturedLocals: Map<Local, i32> | null = null;
+
+  /** The local variable holding the environment pointer in the outer function. */
+  envLocal: Local | null = null;
+
+  /** The outer function whose environment this closure accesses. */
+  outerFunction: Function | null = null;
+
+  /** Local variable in a closure function that caches the environment pointer from the global. */
+  closureEnvLocal: Local | null = null;
+
+  /** Names of this function's locals captured by nested functions, computed by a syntactic pre-pass before the body is compiled. */
+  preCapturedNames: Set<string> | null = null;
+
+  /** Whether this function's body contains nested function expressions/declarations (env-passing). */
+  hasNestedFunctions: bool = false;
 
   /** Constructs a new concrete function. */
   constructor(

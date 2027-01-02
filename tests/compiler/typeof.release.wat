@@ -1075,6 +1075,8 @@
   (local $1 i32)
   i32.const 1264
   call $~lib/rt/itcms/__visit
+  i32.const 1328
+  call $~lib/rt/itcms/__visit
   global.get $typeof/c
   local.tee $0
   if

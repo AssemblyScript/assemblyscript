@@ -10845,9 +10845,12 @@ export function compileVisitGlobals(compiler: Compiler): void {
     let global = <Global>element;
     let globalType = global.type;
     let classReference = globalType.getClass();
+    // Function-typed globals hold heap-allocated Function objects
+    // (closures); they must be visited too, or the GC can collect
+    // them. Their type has no class reference, only a signature.
+    let isFunctionTyped = globalType.getSignature() != null;
     if (
-      classReference &&
-      !classReference.hasDecorator(DecoratorFlags.Unmanaged) &&
+      ((classReference && !classReference.hasDecorator(DecoratorFlags.Unmanaged)) || isFunctionTyped) &&
       global.is(CommonFlags.Compiled)
     ) {
       if (global.is(CommonFlags.Inlined)) {

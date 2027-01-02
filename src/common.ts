@@ -228,6 +228,9 @@ export namespace CommonNames {
   export const Set = "Set";
   export const Map = "Map";
   export const Function = "Function";
+  export const ClosureEnv = "ClosureEnv";
+  export const ClosureSlot = "ClosureSlot";
+  export const ClosureSlotBase = "ClosureSlotBase";
   export const ArrayBufferView = "ArrayBufferView";
   export const ArrayBuffer = "ArrayBuffer";
   export const Math = "Math";

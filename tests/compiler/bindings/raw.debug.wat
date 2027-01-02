@@ -2893,6 +2893,13 @@
    local.get $0
    call $~lib/rt/itcms/__visit
   end
+  global.get $bindings/esm/fn
+  local.tee $1
+  if
+   local.get $1
+   local.get $0
+   call $~lib/rt/itcms/__visit
+  end
  )
  (func $~lib/arraybuffer/ArrayBufferView~visit (param $0 i32) (param $1 i32)
   (local $2 i32)

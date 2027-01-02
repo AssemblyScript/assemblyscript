@@ -144,9 +144,11 @@ import {
   InstanceOfExpression,
   NamespaceDeclaration,
   ReturnStatement,
+  SwitchCase,
   SwitchStatement,
   ThrowStatement,
   TryStatement,
+  VariableDeclaration,
   VariableStatement,
   VoidStatement,
   WhileStatement,
@@ -460,6 +462,10 @@ export class Compiler extends DiagnosticEmitter {
   functionTable: Function[] = [];
   /** Arguments length helper global. */
   builtinArgumentsLength: GlobalRef = 0;
+  /** Closure environment helper global (holds the current closure's env). */
+  closureEnvironmentGlobal: GlobalRef = 0;
+  /** Closure function-pointer helper global (stages the callee during indirect calls). */
+  closureFunctionGlobal: GlobalRef = 0;
   /** Requires runtime features. */
   runtimeFeatures: RuntimeFeatures = RuntimeFeatures.None;
   /** Current inline functions stack. */
@@ -1673,6 +1679,12 @@ export class Compiler extends DiagnosticEmitter {
         }
       }
 
+      // Closures: syntactic pre-pass so captured locals are flagged
+      // before the body is compiled (no recompile pass needed).
+      if (this.options.hasFeature(Feature.Closures)) {
+        if (!declarationNode.range.source.isNative) this.computePreCapturedNames(instance, <FunctionDeclaration>declarationNode);
+      }
+
       // compile body in this function's context
       let previousFlow = this.currentFlow;
       let flow = instance.flow;
@@ -1798,6 +1810,28 @@ export class Compiler extends DiagnosticEmitter {
       : null;
     let bodyStartIndex = stmts.length;
 
+    // Closures: if any nested function captures this function's locals,
+    // allocate an environment local up front and flag param/this locals
+    // that are captured (body locals are flagged as they are declared).
+    // Env-passing: any function containing nested functions caches the
+    // enclosing environment at entry, so deeper closures can reach it.
+    if (instance.hasNestedFunctions && !instance.closureEnvLocal) {
+      instance.closureEnvLocal = flow.addScopedLocal("$closureEnv", this.options.usizeType);
+    }
+    let preCapturedNames = instance.preCapturedNames;
+    if (preCapturedNames && preCapturedNames.size > 0) {
+      instance.envLocal = flow.addScopedLocal("$env", this.options.usizeType);
+      let signature = instance.signature;
+      let hasThis = signature.thisType != null;
+      let numParams = signature.parameterTypes.length;
+      for (let i = 0; i < numParams + (hasThis ? 1 : 0); ++i) {
+        let local = instance.localsByIndex[i];
+        if (local && preCapturedNames.has(local.name)) {
+          this.markLocalCaptured(local, instance);
+        }
+      }
+    }
+
     // compile statements
     if (bodyNode.kind == NodeKind.Block) {
       stmts = this.compileStatements((<BlockStatement>bodyNode).statements, stmts);
@@ -1822,6 +1856,36 @@ export class Compiler extends DiagnosticEmitter {
         if (!flow.canOverflow(expr, returnType)) flow.set(FlowFlags.ReturnsWrapped);
         if (flow.isNonnull(expr, returnType)) flow.set(FlowFlags.ReturnsNonNull);
         flow.set(FlowFlags.Returns | FlowFlags.Terminates);
+      }
+    }
+
+    // Closures: prepend environment setup before the body. Cache the
+    // enclosing environment first (from the global set at the call site),
+    // then allocate this function's own environment so declarations in
+    // the body can store into it.
+    let closureEnvLocal = instance.closureEnvLocal;
+    let envLocal = instance.envLocal;
+    let capturedLocals = instance.capturedLocals;
+    let hasCapturedLocals = capturedLocals != null && capturedLocals.size > 0;
+    let hasClosureEnvLocal = closureEnvLocal != null;
+    let hasEnvLocal = envLocal != null;
+    if (hasClosureEnvLocal || (hasEnvLocal && hasCapturedLocals)) {
+      let prepend = new Array<ExpressionRef>();
+      if (hasClosureEnvLocal) {
+        prepend.push(module.local_set(
+          assert(closureEnvLocal).index,
+          module.global_get(this.ensureClosureEnvironmentGlobal(), this.options.sizeTypeRef),
+          false
+        ));
+      }
+      if (hasEnvLocal && hasCapturedLocals) {
+        prepend.push(this.compileClosureEnvironmentAllocation(instance));
+      }
+      for (let i = prepend.length - 1; i >= 0; --i) {
+        for (let j = stmts.length - 1; j >= bodyStartIndex; --j) {
+          stmts[j + 1] = stmts[j];
+        }
+        stmts[bodyStartIndex] = prepend[i];
       }
     }
 
@@ -3237,6 +3301,19 @@ export class Compiler extends DiagnosticEmitter {
           local = flow.targetFunction.addLocal(type, name, declaration);
           flow.unsetLocalFlag(local.index, ~0);
           if (isConst) flow.setLocalFlag(local.index, LocalFlags.Constant);
+        }
+        // Closures: flag this local as captured if a nested function
+        // captures it, so its initializer stores into the env slot.
+        let preCapturedNames = flow.targetFunction.preCapturedNames;
+        if (preCapturedNames && preCapturedNames.has(name)) {
+          this.markLocalCaptured(local, flow.targetFunction);
+        }
+        // Closures: a captured local declared inside a loop gets a
+        // fresh environment per iteration, so closures created in
+        // earlier iterations keep their own env (the shared
+        // function-entry env would make them all read the last value).
+        if (local.isCaptured && local.envSlotIndex >= 0 && flow.continueLabel != null && flow.targetFunction.envLocal) {
+          initializers.push(this.compileClosureEnvironmentAllocation(flow.targetFunction));
         }
         if (initExpr) {
           initializers.push(
@@ -5706,13 +5783,18 @@ export class Compiler extends DiagnosticEmitter {
             return this.module.unreachable();
           }
         } else if (!(<Local>target).declaredByFlow(flow)) {
-          // TODO: closures
-          this.error(
-            DiagnosticCode.Not_implemented_0,
-            expression.range,
-            "Closures"
-          );
-          return this.module.unreachable();
+          // Captured locals are stored through the environment by
+          // makeLocalAssignment; anything else is a genuine
+          // cross-scope access.
+          let targetLocal = <Local>target;
+          if (!targetLocal.isCaptured || targetLocal.envSlotIndex < 0) {
+            this.error(
+              DiagnosticCode.Not_implemented_0,
+              expression.range,
+              "Closures"
+            );
+            return this.module.unreachable();
+          }
         }
         if (this.pendingElements.has(target)) {
           this.error(
@@ -6041,6 +6123,19 @@ export class Compiler extends DiagnosticEmitter {
     if (type.isShortIntegerValue) {
       if (!flow.canOverflow(valueExpr, type)) flow.setLocalFlag(localIndex, LocalFlags.Wrapped);
       else flow.unsetLocalFlag(localIndex, LocalFlags.Wrapped);
+    }
+    // Captured locals live in the environment slot (authoritative).
+    // Evaluate the value once via a temp local.
+    if (local.isCaptured && local.envSlotIndex >= 0) {
+      let tempLocal = flow.getTempLocal(type);
+      let tempSet = module.local_set(tempLocal.index, valueExpr, type.isManaged);
+      let storeExpr = this.compileClosureStore(local, module.local_get(tempLocal.index, type.toRef()));
+      if (tee) {
+        this.currentType = type;
+        return module.block(null, [tempSet, storeExpr, module.local_get(tempLocal.index, type.toRef())], type.toRef());
+      }
+      this.currentType = Type.void;
+      return module.block(null, [tempSet, storeExpr], TypeRef.None);
     }
     if (tee) { // local = value
       this.currentType = type;
@@ -7139,9 +7234,30 @@ export class Compiler extends DiagnosticEmitter {
     ], sizeTypeRef);
 
     if (operands) this.operandsTostack(signature, operands);
+    // Closures: publish the callee's _env in the helper global inside
+    // the index block, so it is set after operand evaluation and
+    // immediately before the call. The callee caches it at entry.
+    let indexExpr: ExpressionRef;
+    if (this.options.hasFeature(Feature.Closures)) {
+      // Stage the function pointer in a helper global inside the index
+      // block (evaluated after the operands), then publish _env and
+      // set argumentsLength from it. A global avoids the local-coalescing
+      // hazards of a temp local here.
+      let funcGlobal = this.ensureClosureFunctionGlobal();
+      let envOffset = this.options.isWasm64 ? 8 : 4; // _env follows _index
+      indexExpr = module.block(null, [
+        module.global_set(funcGlobal, functionArg),
+        module.global_set(argumentsLength, module.i32(numArguments)),
+        module.global_set(this.ensureClosureEnvironmentGlobal(),
+          module.load(this.options.usizeType.byteSize, false, module.global_get(funcGlobal, sizeTypeRef), sizeTypeRef, envOffset)),
+        module.load(4, false, module.global_get(funcGlobal, sizeTypeRef), TypeRef.I32) // ._index
+      ], TypeRef.I32);
+    } else {
+      indexExpr = module.load(4, false, functionArgWithVararg, TypeRef.I32); // ._index
+    }
     let expr = module.call_indirect(
       null, // TODO: handle multiple tables
-      module.load(4, false, functionArgWithVararg, TypeRef.I32), // ._index
+      indexExpr,
       operands,
       signature.paramRefs,
       signature.resultRefs
@@ -7213,6 +7329,785 @@ export class Compiler extends DiagnosticEmitter {
       );
     }
     return module.unreachable();
+  }
+
+  // === Closure support ======================================================
+
+  /** Flags a local as captured by a closure of `owner`, assigning it an env slot. */
+  private markLocalCaptured(local: Local, owner: Function): void {
+    if (local.isCaptured) return;
+    local.isCaptured = true;
+    local.envOwner = owner;
+    if (!owner.capturedLocals) owner.capturedLocals = new Map();
+    let capturedLocals = assert(owner.capturedLocals);
+    if (!capturedLocals.has(local)) {
+      let slot = capturedLocals.size;
+      capturedLocals.set(local, slot);
+      local.envSlotIndex = slot;
+    }
+  }
+
+  /**
+   * Syntactic pre-pass: finds the names of this function's locals that
+   * are referenced from any nested function expression/declaration.
+   * Used to flag captured locals before the body is compiled, so no
+   * recompile pass is needed. The flow-based analysis in
+   * prepareClosureInstance remains authoritative.
+   */
+  private computePreCapturedNames(instance: Function, declaration: FunctionDeclaration): void {
+    let captured = new Set<string>();
+    instance.hasNestedFunctions = false;
+    let signature = declaration.signature;
+    let rootScope = new Set<string>();
+    if (instance.signature.thisType) rootScope.add(CommonNames.this_);
+    for (let i = 0, k = signature.parameters.length; i < k; ++i) {
+      rootScope.add(signature.parameters[i].name.text);
+    }
+    this.collectDeclarationNames(declaration.body, rootScope);
+    let scopes: Set<string>[] = [rootScope];
+    let body = declaration.body;
+    if (body) this.scanCaptures(body, scopes, captured, instance);
+    instance.preCapturedNames = captured;
+  }
+
+  /** Collects names declared directly in `node`, not descending into nested functions/classes. */
+  private collectDeclarationNames(node: Node | null, out: Set<string>): void {
+    if (!node) return;
+    switch (node.kind) {
+      case NodeKind.Function:
+      case NodeKind.FunctionDeclaration:
+      case NodeKind.ClassDeclaration: {
+        // Nested function/class names are declarations in the enclosing scope.
+        if (node.kind == NodeKind.ClassDeclaration) out.add((<ClassDeclaration>node).name.text);
+        else if (node.kind == NodeKind.FunctionDeclaration) out.add((<FunctionDeclaration>node).name.text);
+        else if ((<FunctionExpression>node).declaration.name.text.length > 0) out.add((<FunctionExpression>node).declaration.name.text);
+        return;
+      }
+      case NodeKind.Variable: {
+        for (let _values = (<VariableStatement>node).declarations, i = 0, k = _values.length; i < k; ++i) {
+          out.add((<VariableDeclaration>unchecked(_values[i])).name.text);
+        }
+        return;
+      }
+      case NodeKind.Block: {
+        for (let _values = (<BlockStatement>node).statements, i = 0, k = _values.length; i < k; ++i) {
+          this.collectDeclarationNames(unchecked(_values[i]), out);
+        }
+        return;
+      }
+      case NodeKind.If: {
+        let stmt = <IfStatement>node;
+        this.collectDeclarationNames(stmt.ifTrue, out);
+        this.collectDeclarationNames(stmt.ifFalse, out);
+        return;
+      }
+      case NodeKind.While: {
+        this.collectDeclarationNames((<WhileStatement>node).body, out);
+        return;
+      }
+      case NodeKind.Do: {
+        this.collectDeclarationNames((<DoStatement>node).body, out);
+        return;
+      }
+      case NodeKind.For: {
+        let stmt = <ForStatement>node;
+        this.collectDeclarationNames(stmt.initializer, out);
+        this.collectDeclarationNames(stmt.body, out);
+        return;
+      }
+      case NodeKind.ForOf: {
+        this.collectDeclarationNames((<ForOfStatement>node).body, out);
+        return;
+      }
+      case NodeKind.Switch: {
+        for (let _values = (<SwitchStatement>node).cases, i = 0, k = _values.length; i < k; ++i) {
+          for (let j = 0, m = unchecked(_values[i]).statements.length; j < m; ++j) this.collectDeclarationNames(unchecked(_values[i]).statements[j], out);
+        }
+        return;
+      }
+      case NodeKind.Try: {
+        let stmt = <TryStatement>node;
+        for (let j = 0, m = stmt.bodyStatements.length; j < m; ++j) this.collectDeclarationNames(stmt.bodyStatements[j], out);
+        let catchStatements = stmt.catchStatements;
+        if (catchStatements) for (let j = 0, m = catchStatements.length; j < m; ++j) this.collectDeclarationNames(catchStatements[j], out);
+        let finallyStatements = stmt.finallyStatements;
+        if (finallyStatements) for (let j = 0, m = finallyStatements.length; j < m; ++j) this.collectDeclarationNames(finallyStatements[j], out);
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /** Scans a node for references to locals of the outermost scope. */
+  private scanCaptures(node: Node, scopes: Set<string>[], captured: Set<string>, instance: Function): void {
+    switch (node.kind) {
+      case NodeKind.Identifier: {
+        let name = (<IdentifierExpression>node).text;
+        // Declared in an inner function? Then it is not a capture of the root.
+        for (let i = scopes.length - 1; i >= 1; --i) {
+          if (scopes[i].has(name)) return;
+        }
+        if (scopes.length > 1 && scopes[0].has(name)) captured.add(name);
+        return;
+      }
+      case NodeKind.This: {
+        if (scopes.length > 1 && scopes[0].has(CommonNames.this_)) captured.add(CommonNames.this_);
+        return;
+      }
+      case NodeKind.Function: {
+        instance.hasNestedFunctions = true;
+        let decl = (<FunctionExpression>node).declaration;
+        let scope = new Set<string>();
+        for (let i = 0, k = decl.signature.parameters.length; i < k; ++i) scope.add(decl.signature.parameters[i].name.text);
+        let body = decl.body;
+        if (body) this.collectDeclarationNames(body, scope);
+        scopes.push(scope);
+        if (body) this.scanCaptures(body, scopes, captured, instance);
+        scopes.pop();
+        return;
+      }
+      case NodeKind.FunctionDeclaration: {
+        instance.hasNestedFunctions = true;
+        let decl = <FunctionDeclaration>node;
+        scopes[scopes.length - 1].add(decl.name.text);
+        let scope = new Set<string>();
+        for (let i = 0, k = decl.signature.parameters.length; i < k; ++i) scope.add(decl.signature.parameters[i].name.text);
+        let body = decl.body;
+        if (body) this.collectDeclarationNames(body, scope);
+        scopes.push(scope);
+        if (body) this.scanCaptures(body, scopes, captured, instance);
+        scopes.pop();
+        return;
+      }
+      case NodeKind.ClassDeclaration: {
+        scopes[scopes.length - 1].add((<ClassDeclaration>node).name.text);
+        for (let _values = (<ClassDeclaration>node).members, i = 0, k = _values.length; i < k; ++i) {
+          if (unchecked(_values[i]).kind == NodeKind.FunctionDeclaration || unchecked(_values[i]).kind == NodeKind.MethodDeclaration) {
+            this.scanCaptures(unchecked(_values[i]), scopes, captured, instance);
+          }
+        }
+        return;
+      }
+      case NodeKind.Block: {
+        for (let _values = (<BlockStatement>node).statements, i = 0, k = _values.length; i < k; ++i) this.scanCaptures(unchecked(_values[i]), scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Expression: {
+        this.scanCaptures((<ExpressionStatement>node).expression, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Variable: {
+        for (let _values = (<VariableStatement>node).declarations, i = 0, k = _values.length; i < k; ++i) {
+          let decl = <VariableDeclaration>unchecked(_values[i]);
+          let initializer = decl.initializer;
+          if (initializer) this.scanCaptures(initializer, scopes, captured, instance);
+          scopes[scopes.length - 1].add(decl.name.text);
+        }
+        return;
+      }
+      case NodeKind.Return: {
+        let value = (<ReturnStatement>node).value;
+        if (value) this.scanCaptures(value, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.If: {
+        let stmt = <IfStatement>node;
+        this.scanCaptures(stmt.condition, scopes, captured, instance);
+        this.scanCaptures(stmt.ifTrue, scopes, captured, instance);
+        let ifFalse = stmt.ifFalse;
+        if (ifFalse) this.scanCaptures(ifFalse, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.While: {
+        let stmt = <WhileStatement>node;
+        this.scanCaptures(stmt.condition, scopes, captured, instance);
+        this.scanCaptures(stmt.body, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Do: {
+        let stmt = <DoStatement>node;
+        this.scanCaptures(stmt.body, scopes, captured, instance);
+        this.scanCaptures(stmt.condition, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.For: {
+        let stmt = <ForStatement>node;
+        let initializer = stmt.initializer;
+        if (initializer) this.scanCaptures(initializer, scopes, captured, instance);
+        let condition = stmt.condition;
+        if (condition) this.scanCaptures(condition, scopes, captured, instance);
+        let incrementor = stmt.incrementor;
+        if (incrementor) this.scanCaptures(incrementor, scopes, captured, instance);
+        this.scanCaptures(stmt.body, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.ForOf: {
+        let stmt = <ForOfStatement>node;
+        this.scanCaptures(stmt.variable, scopes, captured, instance);
+        this.scanCaptures(stmt.iterable, scopes, captured, instance);
+        this.scanCaptures(stmt.body, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Switch: {
+        let stmt = <SwitchStatement>node;
+        this.scanCaptures(stmt.condition, scopes, captured, instance);
+        for (let _values = stmt.cases, i = 0, k = _values.length; i < k; ++i) {
+          let switchCase = <SwitchCase>unchecked(_values[i]);
+          let label = switchCase.label;
+          if (label) this.scanCaptures(label, scopes, captured, instance);
+          for (let j = 0, m = switchCase.statements.length; j < m; ++j) this.scanCaptures(switchCase.statements[j], scopes, captured, instance);
+        }
+        return;
+      }
+      case NodeKind.Try: {
+        let stmt = <TryStatement>node;
+        for (let j = 0, m = stmt.bodyStatements.length; j < m; ++j) this.scanCaptures(stmt.bodyStatements[j], scopes, captured, instance);
+        let catchStatements = stmt.catchStatements;
+        if (catchStatements) for (let j = 0, m = catchStatements.length; j < m; ++j) this.scanCaptures(catchStatements[j], scopes, captured, instance);
+        let finallyStatements = stmt.finallyStatements;
+        if (finallyStatements) for (let j = 0, m = finallyStatements.length; j < m; ++j) this.scanCaptures(finallyStatements[j], scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Throw: {
+        this.scanCaptures((<ThrowStatement>node).value, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Binary: {
+        let expr = <BinaryExpression>node;
+        this.scanCaptures(expr.left, scopes, captured, instance);
+        this.scanCaptures(expr.right, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.UnaryPrefix: {
+        this.scanCaptures((<UnaryPrefixExpression>node).operand, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.UnaryPostfix: {
+        this.scanCaptures((<UnaryPostfixExpression>node).operand, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Ternary: {
+        let expr = <TernaryExpression>node;
+        this.scanCaptures(expr.condition, scopes, captured, instance);
+        this.scanCaptures(expr.ifThen, scopes, captured, instance);
+        this.scanCaptures(expr.ifElse, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Call: {
+        let expr = <CallExpression>node;
+        this.scanCaptures(expr.expression, scopes, captured, instance);
+        for (let i = 0, k = expr.args.length; i < k; ++i) this.scanCaptures(expr.args[i], scopes, captured, instance);
+        return;
+      }
+      case NodeKind.New: {
+        let expr = <NewExpression>node;
+        for (let i = 0, k = expr.args.length; i < k; ++i) this.scanCaptures(expr.args[i], scopes, captured, instance);
+        return;
+      }
+      case NodeKind.ElementAccess: {
+        let expr = <ElementAccessExpression>node;
+        this.scanCaptures(expr.expression, scopes, captured, instance);
+        this.scanCaptures(expr.elementExpression, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.PropertyAccess: {
+        this.scanCaptures((<PropertyAccessExpression>node).expression, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Parenthesized: {
+        this.scanCaptures((<ParenthesizedExpression>node).expression, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Comma: {
+        for (let _values = (<CommaExpression>node).expressions, i = 0, k = _values.length; i < k; ++i) this.scanCaptures(unchecked(_values[i]), scopes, captured, instance);
+        return;
+      }
+      case NodeKind.InstanceOf: {
+        this.scanCaptures((<InstanceOfExpression>node).expression, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Assertion: {
+        this.scanCaptures((<AssertionExpression>node).expression, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Void: {
+        this.scanCaptures((<VoidStatement>node).expression, scopes, captured, instance);
+        return;
+      }
+      case NodeKind.Literal: {
+        let literal = <LiteralExpression>node;
+        if (literal.literalKind == LiteralKind.Array) {
+          for (let _values = (<ArrayLiteralExpression>literal).elementExpressions, i = 0, k = _values.length; i < k; ++i) if (unchecked(_values[i])) this.scanCaptures(unchecked(_values[i]), scopes, captured, instance);
+        } else if (literal.literalKind == LiteralKind.Object) {
+          for (let _values = (<ObjectLiteralExpression>literal).values, i = 0, k = _values.length; i < k; ++i) this.scanCaptures(unchecked(_values[i]), scopes, captured, instance);
+        } else if (literal.literalKind == LiteralKind.Template) {
+          for (let _values = (<TemplateLiteralExpression>literal).expressions, i = 0, k = _values.length; i < k; ++i) this.scanCaptures(unchecked(_values[i]), scopes, captured, instance);
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /**
+   * Flow-based capture analysis for a function expression being compiled.
+   * Resolves identifiers in the enclosing flow to locals and flags them
+   * as captured.
+   */
+  private prepareClosureInstance(instance: Function, declaration: FunctionDeclaration, flow: Flow): bool {
+    if (!this.options.hasFeature(Feature.Closures)) return true;
+    instance.outerFunction = flow.sourceFunction;
+    let captures = new Map<Local, i32>();
+    this.analyzeCaptures(declaration, flow, captures);
+    if (captures.size == 0) return true;
+    instance.capturedLocals = captures;
+    instance.closureEnvLocal = instance.flow.addScopedLocal("$closureEnv", this.options.usizeType);
+    return true;
+  }
+
+  /** Resolves captured locals for `declaration` against the enclosing `flow`. */
+  private analyzeCaptures(declaration: FunctionDeclaration, outerFlow: Flow, captures: Map<Local, i32>): void {
+    // Names declared by this function itself (parameters and body
+    // declarations, excluding nested functions): identifiers with
+    // these names are not captures, even if an outer scope has the
+    // same name.
+    let ownNames = new Set<string>();
+    for (let i = 0, k = declaration.signature.parameters.length; i < k; ++i) {
+      ownNames.add(declaration.signature.parameters[i].name.text);
+    }
+    let body = declaration.body;
+    if (body) this.collectDeclarationNames(body, ownNames);
+    // Parameter defaults are evaluated in the enclosing scope.
+    for (let i = 0, k = declaration.signature.parameters.length; i < k; ++i) {
+      let initializer = declaration.signature.parameters[i].initializer;
+      if (initializer) this.analyzeCaptureNode(initializer, outerFlow, captures, ownNames);
+    }
+    if (body) this.analyzeCaptureNode(body, outerFlow, captures, ownNames);
+  }
+
+  private analyzeCaptureNode(node: Node, outerFlow: Flow, captures: Map<Local, i32>, ownNames: Set<string>): void {
+    switch (node.kind) {
+      case NodeKind.Identifier: {
+        if (ownNames.has((<IdentifierExpression>node).text)) return;
+        let local = outerFlow.lookupLocal((<IdentifierExpression>node).text);
+        if (!local) local = outerFlow.lookupLocalInOuter((<IdentifierExpression>node).text);
+        if (local) this.recordCapture(local, captures);
+        return;
+      }
+      case NodeKind.This: {
+        let local = outerFlow.lookupLocal(CommonNames.this_);
+        if (!local) local = outerFlow.lookupLocalInOuter(CommonNames.this_);
+        if (local) this.recordCapture(local, captures);
+        return;
+      }
+      case NodeKind.Function:
+      case NodeKind.FunctionDeclaration: {
+        // Nested functions are compiled separately and analyze their own
+        // captures; only parameter defaults belong to the enclosing scope.
+        let decl = node.kind == NodeKind.Function
+          ? (<FunctionExpression>node).declaration
+          : <FunctionDeclaration>node;
+        for (let i = 0, k = decl.signature.parameters.length; i < k; ++i) {
+          let initializer = decl.signature.parameters[i].initializer;
+          if (initializer) this.analyzeCaptureNode(initializer, outerFlow, captures, ownNames);
+        }
+        return;
+      }
+      case NodeKind.ClassDeclaration: {
+        for (let _values = (<ClassDeclaration>node).members, i = 0, k = _values.length; i < k; ++i) {
+          if (unchecked(_values[i]).kind == NodeKind.FunctionDeclaration || unchecked(_values[i]).kind == NodeKind.MethodDeclaration) {
+            let decl = <FunctionDeclaration>unchecked(_values[i]);
+            for (let j = 0, m = decl.signature.parameters.length; j < m; ++j) {
+              let initializer = decl.signature.parameters[j].initializer;
+              if (initializer) this.analyzeCaptureNode(initializer, outerFlow, captures, ownNames);
+            }
+          }
+        }
+        return;
+      }
+      case NodeKind.Block: {
+        for (let _values = (<BlockStatement>node).statements, i = 0, k = _values.length; i < k; ++i) this.analyzeCaptureNode(unchecked(_values[i]), outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Expression: {
+        this.analyzeCaptureNode((<ExpressionStatement>node).expression, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Variable: {
+        for (let _values = (<VariableStatement>node).declarations, i = 0, k = _values.length; i < k; ++i) {
+          let initializer = (<VariableDeclaration>unchecked(_values[i])).initializer;
+          if (initializer) this.analyzeCaptureNode(initializer, outerFlow, captures, ownNames);
+        }
+        return;
+      }
+      case NodeKind.Return: {
+        let value = (<ReturnStatement>node).value;
+        if (value) this.analyzeCaptureNode(value, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.If: {
+        let stmt = <IfStatement>node;
+        this.analyzeCaptureNode(stmt.condition, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(stmt.ifTrue, outerFlow, captures, ownNames);
+        let ifFalse = stmt.ifFalse;
+        if (ifFalse) this.analyzeCaptureNode(ifFalse, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.While: {
+        let stmt = <WhileStatement>node;
+        this.analyzeCaptureNode(stmt.condition, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(stmt.body, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Do: {
+        let stmt = <DoStatement>node;
+        this.analyzeCaptureNode(stmt.body, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(stmt.condition, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.For: {
+        let stmt = <ForStatement>node;
+        let initializer = stmt.initializer;
+        if (initializer) this.analyzeCaptureNode(initializer, outerFlow, captures, ownNames);
+        let condition = stmt.condition;
+        if (condition) this.analyzeCaptureNode(condition, outerFlow, captures, ownNames);
+        let incrementor = stmt.incrementor;
+        if (incrementor) this.analyzeCaptureNode(incrementor, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(stmt.body, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.ForOf: {
+        let stmt = <ForOfStatement>node;
+        this.analyzeCaptureNode(stmt.variable, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(stmt.iterable, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(stmt.body, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Switch: {
+        let stmt = <SwitchStatement>node;
+        this.analyzeCaptureNode(stmt.condition, outerFlow, captures, ownNames);
+        for (let _values = stmt.cases, i = 0, k = _values.length; i < k; ++i) {
+          let switchCase = <SwitchCase>unchecked(_values[i]); let label = switchCase.label; if (label) this.analyzeCaptureNode(label, outerFlow, captures, ownNames);
+          for (let j = 0, m = switchCase.statements.length; j < m; ++j) this.analyzeCaptureNode(switchCase.statements[j], outerFlow, captures, ownNames);
+        }
+        return;
+      }
+      case NodeKind.Try: {
+        let stmt = <TryStatement>node;
+        for (let j = 0, m = stmt.bodyStatements.length; j < m; ++j) this.analyzeCaptureNode(stmt.bodyStatements[j], outerFlow, captures, ownNames);
+        let catchStatements = stmt.catchStatements;
+        if (catchStatements) for (let j = 0, m = catchStatements.length; j < m; ++j) this.analyzeCaptureNode(catchStatements[j], outerFlow, captures, ownNames);
+        let finallyStatements = stmt.finallyStatements;
+        if (finallyStatements) for (let j = 0, m = finallyStatements.length; j < m; ++j) this.analyzeCaptureNode(finallyStatements[j], outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Throw: {
+        this.analyzeCaptureNode((<ThrowStatement>node).value, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Binary: {
+        let expr = <BinaryExpression>node;
+        this.analyzeCaptureNode(expr.left, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(expr.right, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.UnaryPrefix: {
+        this.analyzeCaptureNode((<UnaryPrefixExpression>node).operand, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.UnaryPostfix: {
+        this.analyzeCaptureNode((<UnaryPostfixExpression>node).operand, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Ternary: {
+        let expr = <TernaryExpression>node;
+        this.analyzeCaptureNode(expr.condition, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(expr.ifThen, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(expr.ifElse, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Call: {
+        let expr = <CallExpression>node;
+        this.analyzeCaptureNode(expr.expression, outerFlow, captures, ownNames);
+        for (let i = 0, k = expr.args.length; i < k; ++i) this.analyzeCaptureNode(expr.args[i], outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.New: {
+        let expr = <NewExpression>node;
+        for (let i = 0, k = expr.args.length; i < k; ++i) this.analyzeCaptureNode(expr.args[i], outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.ElementAccess: {
+        let expr = <ElementAccessExpression>node;
+        this.analyzeCaptureNode(expr.expression, outerFlow, captures, ownNames);
+        this.analyzeCaptureNode(expr.elementExpression, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.PropertyAccess: {
+        this.analyzeCaptureNode((<PropertyAccessExpression>node).expression, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Parenthesized: {
+        this.analyzeCaptureNode((<ParenthesizedExpression>node).expression, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Comma: {
+        for (let _values = (<CommaExpression>node).expressions, i = 0, k = _values.length; i < k; ++i) this.analyzeCaptureNode(unchecked(_values[i]), outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.InstanceOf: {
+        this.analyzeCaptureNode((<InstanceOfExpression>node).expression, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Assertion: {
+        this.analyzeCaptureNode((<AssertionExpression>node).expression, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Void: {
+        this.analyzeCaptureNode((<VoidStatement>node).expression, outerFlow, captures, ownNames);
+        return;
+      }
+      case NodeKind.Literal: {
+        let literal = <LiteralExpression>node;
+        if (literal.literalKind == LiteralKind.Array) {
+          for (let _values = (<ArrayLiteralExpression>literal).elementExpressions, i = 0, k = _values.length; i < k; ++i) if (unchecked(_values[i])) this.analyzeCaptureNode(unchecked(_values[i]), outerFlow, captures, ownNames);
+        } else if (literal.literalKind == LiteralKind.Object) {
+          for (let _values = (<ObjectLiteralExpression>literal).values, i = 0, k = _values.length; i < k; ++i) this.analyzeCaptureNode(unchecked(_values[i]), outerFlow, captures, ownNames);
+        } else if (literal.literalKind == LiteralKind.Template) {
+          for (let _values = (<TemplateLiteralExpression>literal).expressions, i = 0, k = _values.length; i < k; ++i) this.analyzeCaptureNode(unchecked(_values[i]), outerFlow, captures, ownNames);
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  private recordCapture(local: Local, captures: Map<Local, i32>): void {
+    if (captures.has(local)) return;
+    let owner = <Function>local.parent;
+    this.markLocalCaptured(local, owner);
+    assert(local.envSlotIndex >= 0);
+    captures.set(local, local.envSlotIndex);
+  }
+
+  /** Ensures the closure function-pointer helper global exists; returns its name. */
+  ensureClosureFunctionGlobal(): string {
+    if (!this.closureFunctionGlobal) {
+      let module = this.module;
+      let zero = this.options.isWasm64 ? module.i64(0) : module.i32(0);
+      this.closureFunctionGlobal = module.addGlobal("~lib/__closure_func", this.options.sizeTypeRef, true, zero);
+    }
+    return "~lib/__closure_func";
+  }
+
+  /** Ensures the closure environment helper global exists; returns its name. */
+  ensureClosureEnvironmentGlobal(): string {
+    if (!this.closureEnvironmentGlobal) {
+      let module = this.module;
+      let zero = this.options.isWasm64 ? module.i64(0) : module.i32(0);
+      this.closureEnvironmentGlobal = module.addGlobal("~lib/__closure_env", this.options.sizeTypeRef, true, zero);
+    }
+    return "~lib/__closure_env";
+  }
+
+  /** Resolves the ClosureEnv class instance. */
+  private closureEnvInstance(): Class {
+    return assert(this.resolver.resolveClass(this.program.closureEnvPrototype, null));
+  }
+
+  /** Resolves the ClosureSlot<T> class instance for a capture type. */
+  private closureSlotInstance(type: Type): Class {
+    return assert(this.resolver.resolveClass(this.program.closureSlotPrototype, [ type ]));
+  }
+
+  /** Resolves the Array<ClosureSlotBase> class instance. */
+  private closureSlotsArrayInstance(): Class {
+    let baseInstance = assert(this.resolver.resolveClass(this.program.closureSlotBasePrototype, null));
+    return assert(this.resolver.resolveClass(this.program.arrayPrototype, [ baseInstance.type ]));
+  }
+
+  /**
+   * Allocates the environment for a function that owns captured locals
+   * and copies its parameters/`this` into their slots. Var/let captures
+   * are stored by their declarations during body compilation.
+   */
+  private compileClosureEnvironmentAllocation(instance: Function): ExpressionRef {
+    let module = this.module;
+    let flow = this.currentFlow;
+    let options = this.options;
+    let sizeTypeRef = options.sizeTypeRef;
+    let usizeType = options.usizeType;
+    let envInstance = this.closureEnvInstance();
+    let envLocal = assert(instance.envLocal);
+    let capturedLocals = assert(instance.capturedLocals);
+    let stmts = new Array<ExpressionRef>();
+
+    // envLocal = __new(ClosureEnv)
+    let envTemp = flow.getTempLocal(usizeType);
+    stmts.push(module.local_set(envTemp.index, this.makeAllocation(envInstance), true));
+    // parent = the enclosing environment cached at entry in this
+    // function's closureEnvLocal (the only enclosing env reachable
+    // from this function's frame).
+    let closureEnvLocal = instance.closureEnvLocal;
+    let parentExpr: ExpressionRef = closureEnvLocal
+      ? module.local_get(closureEnvLocal.index, sizeTypeRef)
+      : (options.isWasm64 ? module.i64(0) : module.i32(0));
+    stmts.push(module.store(usizeType.byteSize,
+      module.local_get(envTemp.index, sizeTypeRef), parentExpr, sizeTypeRef,
+      envInstance.offsetof("parent")));
+    // slots = new Array<ClosureSlotBase>(capturedLocals.size)
+    let slotsArrayInstance = this.closureSlotsArrayInstance();
+    let slotsTemp = flow.getTempLocal(usizeType);
+    stmts.push(module.local_set(slotsTemp.index,
+      this.makeNewArray(slotsArrayInstance, capturedLocals.size, i64_new(0), instance.declaration), true));
+    stmts.push(module.store(usizeType.byteSize,
+      module.local_get(envTemp.index, sizeTypeRef),
+      module.local_get(slotsTemp.index, sizeTypeRef), sizeTypeRef,
+      envInstance.offsetof("slots")));
+    // One ClosureSlot<T> per capture; parameters and `this` are copied now.
+    let signature = instance.signature;
+    let hasThis = signature.thisType != null;
+    let paramStart = hasThis ? 1 : 0;
+    let paramEnd = paramStart + signature.parameterTypes.length;
+    let dataStartOffset = this.arrayDataStartOffset(slotsArrayInstance);
+    for (let _keys = Map_keys(capturedLocals), i = 0, k = _keys.length; i < k; ++i) {
+      let local = unchecked(_keys[i]);
+      let slotInstance = this.closureSlotInstance(local.type);
+      let slotTemp = flow.getTempLocal(usizeType);
+      stmts.push(module.local_set(slotTemp.index, this.makeAllocation(slotInstance), true));
+      let isParameter = local.index >= paramStart && local.index < paramEnd;
+      let isThis = hasThis && local.index == 0;
+      if (isParameter || isThis) {
+        stmts.push(module.store(local.type.byteSize,
+          module.local_get(slotTemp.index, sizeTypeRef),
+          module.local_get(local.index, local.type.toRef()), local.type.toRef(),
+          slotInstance.offsetof("value")));
+      }
+      // slots[slot] = slotTemp
+      stmts.push(module.store(usizeType.byteSize,
+        module.load(usizeType.byteSize, false,
+          module.local_get(slotsTemp.index, sizeTypeRef), sizeTypeRef, dataStartOffset),
+        module.local_get(slotTemp.index, sizeTypeRef), sizeTypeRef,
+        capturedLocals.get(local) as i32 * usizeType.byteSize));
+    }
+    stmts.push(module.local_set(envLocal.index, module.local_get(envTemp.index, sizeTypeRef), true));
+    return module.flatten(stmts, TypeRef.None);
+  }
+
+  /** Byte offset of an array's dataStart field. */
+  private arrayDataStartOffset(arrayInstance: Class): u32 {
+    let member = assert(arrayInstance.getMember("dataStart"));
+    assert(member.kind == ElementKind.PropertyPrototype);
+    let property = (<PropertyPrototype>member).instance;
+    assert(property && property.isField && property.memoryOffset >= 0);
+    return (property as Property).memoryOffset;
+  }
+
+  /**
+   * Gets the environment pointer for a captured local: this function's
+   * own env, or the enclosing env cached at entry, walked up the
+   * parent chain as needed.
+   */
+  private getClosureEnvironmentPointer(local: Local): ExpressionRef {
+    let module = this.module;
+    let flow = this.currentFlow;
+    let currentFunc = flow.sourceFunction;
+    let sizeTypeRef = this.options.sizeTypeRef;
+    let envInstance = this.closureEnvInstance();
+    let owner = assert(local.envOwner);
+    let envLocal = currentFunc.envLocal;
+    if (owner == currentFunc && envLocal) {
+      return module.local_get(envLocal.index, sizeTypeRef);
+    }
+    let closureEnvLocal = assert(currentFunc.closureEnvLocal, "closure access without cached environment");
+    let envExpr: ExpressionRef = module.local_get(closureEnvLocal.index, sizeTypeRef);
+    // Count owner ancestors between the nearest env-bearing function
+    // and the target owner.
+    let depth = 0;
+    let func: Function | null = currentFunc.outerFunction;
+    while (func && func != owner) {
+      let capturedLocals = func.capturedLocals;
+      if (capturedLocals && capturedLocals.size > 0) depth++;
+      func = func.outerFunction;
+    }
+    for (let i = 0; i < depth; ++i) {
+      envExpr = module.load(this.options.usizeType.byteSize, false, envExpr, sizeTypeRef, envInstance.offsetof("parent"));
+    }
+    return envExpr;
+  }
+
+  /** Loads a captured local from its environment slot. */
+  private compileClosureLoad(local: Local): ExpressionRef {
+    let module = this.module;
+    let envInstance = this.closureEnvInstance();
+    let slotsArrayInstance = this.closureSlotsArrayInstance();
+    let slotInstance = this.closureSlotInstance(local.type);
+    let sizeTypeRef = this.options.sizeTypeRef;
+    let usizeType = this.options.usizeType;
+    let envPtr = this.getClosureEnvironmentPointer(local);
+    let slotsPtr = module.load(usizeType.byteSize, false, envPtr, sizeTypeRef, envInstance.offsetof("slots"));
+    let dataStart = module.load(usizeType.byteSize, false, slotsPtr, sizeTypeRef, this.arrayDataStartOffset(slotsArrayInstance));
+    let slotPtr = module.load(usizeType.byteSize, false, dataStart, sizeTypeRef, local.envSlotIndex * usizeType.byteSize);
+    this.currentType = local.type;
+    return module.load(local.type.byteSize, local.type.is(TypeFlags.Signed), slotPtr, local.type.toRef(), slotInstance.offsetof("value"));
+  }
+
+  /** Stores a value into a captured local's environment slot. */
+  private compileClosureStore(local: Local, valueExpr: ExpressionRef): ExpressionRef {
+    let module = this.module;
+    let envInstance = this.closureEnvInstance();
+    let slotsArrayInstance = this.closureSlotsArrayInstance();
+    let slotInstance = this.closureSlotInstance(local.type);
+    let sizeTypeRef = this.options.sizeTypeRef;
+    let usizeType = this.options.usizeType;
+    let envPtr = this.getClosureEnvironmentPointer(local);
+    let slotsPtr = module.load(usizeType.byteSize, false, envPtr, sizeTypeRef, envInstance.offsetof("slots"));
+    let dataStart = module.load(usizeType.byteSize, false, slotsPtr, sizeTypeRef, this.arrayDataStartOffset(slotsArrayInstance));
+    let slotPtr = module.load(usizeType.byteSize, false, dataStart, sizeTypeRef, local.envSlotIndex * usizeType.byteSize);
+    return module.store(local.type.byteSize, slotPtr, valueExpr, local.type.toRef(), slotInstance.offsetof("value"));
+  }
+
+  /** Creates a Function object for a closure, wiring its _env. */
+  private compileClosureFunctionCreation(instance: Function, outerFunc: Function): ExpressionRef {
+    let module = this.module;
+    let program = this.program;
+    let options = this.options;
+    let sizeTypeRef = options.sizeTypeRef;
+    let usizeType = options.usizeType;
+    let rtInstance = assert(this.resolver.resolveClass(program.functionPrototype, [ instance.type ]));
+    let flow = this.currentFlow;
+    let funcPtrLocal = flow.getTempLocal(usizeType);
+    let stmts = new Array<ExpressionRef>();
+    stmts.push(module.local_set(funcPtrLocal.index, this.makeAllocation(rtInstance), true));
+    let tableBase = options.tableBase;
+    if (!tableBase) tableBase = 1;
+    let funcIndex = tableBase + this.functionTable.indexOf(instance);
+    stmts.push(module.store(4, module.local_get(funcPtrLocal.index, sizeTypeRef), module.i32(funcIndex), TypeRef.I32, rtInstance.offsetof("_index")));
+    // Walk up through intermediate functions that do not own an
+    // environment themselves: the env to link is the nearest
+    // enclosing function's env (its own, or the one it cached).
+    let envPtrExpr: ExpressionRef = options.isWasm64 ? module.i64(0) : module.i32(0);
+    let func: Function | null = outerFunc;
+    while (func) {
+      let envLocal = func.envLocal;
+      if (envLocal) {
+        envPtrExpr = module.local_get(envLocal.index, sizeTypeRef);
+        break;
+      }
+      let closureEnvLocal = func.closureEnvLocal;
+      if (closureEnvLocal) {
+        envPtrExpr = module.local_get(closureEnvLocal.index, sizeTypeRef);
+        break;
+      }
+      func = func.outerFunction;
+    }
+    stmts.push(module.store(usizeType.byteSize, module.local_get(funcPtrLocal.index, sizeTypeRef), envPtrExpr, sizeTypeRef, rtInstance.offsetof("_env")));
+    stmts.push(module.local_get(funcPtrLocal.index, sizeTypeRef));
+    this.currentType = instance.type;
+    return module.block(null, stmts, sizeTypeRef);
   }
 
   private compileFunctionExpression(
@@ -7335,6 +8230,7 @@ export class Compiler extends DiagnosticEmitter {
         contextualTypeArguments
       );
       instance.flow.outer = flow;
+      if (!this.prepareClosureInstance(instance, declaration, flow)) return module.unreachable();
       let worked = this.compileFunction(instance);
       this.currentType = contextualSignature.type;
       if (!worked) return module.unreachable();
@@ -7344,12 +8240,19 @@ export class Compiler extends DiagnosticEmitter {
       instance = this.resolver.resolveFunction(prototype, null, contextualTypeArguments);
       if (!instance) return this.module.unreachable();
       instance.flow.outer = flow;
+      if (!this.prepareClosureInstance(instance, declaration, flow)) return module.unreachable();
       let worked = this.compileFunction(instance);
       this.currentType = instance.signature.type;
       if (!worked) return module.unreachable();
     }
 
     let offset = this.ensureRuntimeFunction(instance); // reports
+    // Closures and env-passing intermediates both need a Function
+    // object with _env wired to the enclosing environment.
+    let capturedLocals = instance.capturedLocals;
+    if ((capturedLocals && capturedLocals.size > 0) || instance.hasNestedFunctions) {
+      return this.compileClosureFunctionCreation(instance, sourceFunction);
+    }
     let expr = this.options.isWasm64
       ? module.i64(i64_low(offset), i64_high(offset))
       : module.i32(i64_low(offset));
@@ -7439,6 +8342,15 @@ export class Compiler extends DiagnosticEmitter {
       }
       case NodeKind.This: {
         let thisType = sourceFunction.signature.thisType;
+        if (!thisType && this.options.hasFeature(Feature.Closures)) {
+          // Captured `this` from an enclosing method.
+          let thisLocal = flow.lookupLocal(CommonNames.this_);
+          if (!thisLocal) thisLocal = flow.lookupLocalInOuter(CommonNames.this_);
+          if (thisLocal && thisLocal.isCaptured && thisLocal.envSlotIndex >= 0) {
+            this.currentType = thisLocal.type;
+            return this.compileClosureLoad(thisLocal);
+          }
+        }
         if (!thisType) {
           this.error(
             DiagnosticCode._this_cannot_be_referenced_in_current_location,
@@ -7545,6 +8457,16 @@ export class Compiler extends DiagnosticEmitter {
           return this.compileInlineConstant(local, contextualType, constraints);
         }
         let localIndex = local.index;
+        // Captured locals live in the environment, not in a wasm local.
+        // Check closure access before the initialization check: inner
+        // functions see no Initialized flag for outer locals.
+        if (local.isCaptured && local.envSlotIndex >= 0) {
+          let owner = assert(local.envOwner);
+          if (sourceFunction == owner || !local.declaredByFlow(flow)) {
+            this.currentType = localType;
+            return this.compileClosureLoad(local);
+          }
+        }
         if (!flow.isLocalFlag(localIndex, LocalFlags.Initialized)) {
           this.error(
             DiagnosticCode.Variable_0_is_used_before_being_assigned,
@@ -7560,7 +8482,8 @@ export class Compiler extends DiagnosticEmitter {
         }
 
         if (!local.declaredByFlow(flow)) {
-          // TODO: closures
+          // Captured locals are handled above; anything else reaching
+          // here is a genuine cross-scope access.
           this.error(
             DiagnosticCode.Not_implemented_0,
             expression.range,
