@@ -1,0 +1,10 @@
+{
+  "asc_flags": [
+  ],
+  "stderr": [
+    "TS2315: Type '~lib/builtins/unreachable' is not generic.",
+    "TS2304: Cannot find name 'Missing'.",
+    "TS2558: Expected 1 type arguments, but got 2.",
+    "3 compile error(s)"
+  ]
+}

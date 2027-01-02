@@ -6150,7 +6150,7 @@ export class Compiler extends DiagnosticEmitter {
       case ElementKind.FunctionPrototype: {
         let functionPrototype = <FunctionPrototype>target;
         if (functionPrototype.hasDecorator(DecoratorFlags.Builtin)) {
-          // builtins handle present respectively omitted type arguments on their own
+          // builtins handle omitted type arguments on their own
           return this.compileCallExpressionBuiltin(functionPrototype, expression, contextualType);
         }
         let functionInstance = this.resolver.maybeInferCall(expression, functionPrototype, flow);
@@ -6244,9 +6244,6 @@ export class Compiler extends DiagnosticEmitter {
     if (prototype.hasDecorator(DecoratorFlags.Unsafe)) this.checkUnsafe(expression);
 
     let typeArguments: Type[] | null = null;
-
-    // builtins handle omitted type arguments on their own. if present, however, resolve them here
-    // and pass them to the builtin, even if it's still up to the builtin how to handle them.
     let typeArgumentNodes = expression.typeArguments;
     if (typeArgumentNodes) {
       if (!prototype.is(CommonFlags.Generic)) {
@@ -6254,6 +6251,7 @@ export class Compiler extends DiagnosticEmitter {
           DiagnosticCode.Type_0_is_not_generic,
           expression.range, prototype.internalName
         );
+        return this.module.unreachable();
       }
       typeArguments = this.resolver.resolveTypeArguments(
         prototype,
@@ -6263,6 +6261,7 @@ export class Compiler extends DiagnosticEmitter {
         this.currentFlow.contextualTypeArguments,
         expression
       );
+      if (!typeArguments) return this.module.unreachable();
     }
     let callee = expression.expression;
     let ctx = new BuiltinFunctionContext(
