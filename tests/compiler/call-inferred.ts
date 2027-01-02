@@ -13,6 +13,13 @@ assert(foo(<f32>42.0) == 42);
   assert(second() == 1.5);
 }
 
+// Type inference should resolve local type aliases in callback signatures
+{
+  type Local = i32;
+  let callback = foo((x: Local): Local => x);
+  assert(callback(42) == 42);
+}
+
 function bar<T>(a: T = <f32>42.0): T {
   return a;
 }

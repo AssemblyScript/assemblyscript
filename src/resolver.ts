@@ -2679,7 +2679,13 @@ export class Resolver extends DiagnosticEmitter {
     const declaration = node.declaration;
     const signature = declaration.signature;
     const body = declaration.body;
-    let functionType = this.resolveType(signature, null, ctxFlow.sourceFunction, ctxFlow.contextualTypeArguments, reportMode);
+    let functionType = this.resolveType(
+      signature,
+      ctxFlow,
+      ctxFlow.sourceFunction,
+      ctxFlow.contextualTypeArguments,
+      reportMode
+    );
     if (
       functionType &&
       declaration.arrowKind != ArrowKind.None &&
