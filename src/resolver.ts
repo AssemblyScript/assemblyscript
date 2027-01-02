@@ -267,7 +267,7 @@ export class Resolver extends DiagnosticEmitter {
           typeArgumentNodes,
           flow,
           ctxElement,
-          cloneMap(ctxTypes), // don't inherit
+          ctxTypes,
           node,
           reportMode
         );
@@ -313,20 +313,23 @@ export class Resolver extends DiagnosticEmitter {
         }
       }
 
-      // Resolve normally
+      // Resolve explicit type arguments in the current scope, the alias in its declaring scope
+      let aliasFlow = typeDefinition.declaringFlow;
+      let aliasTypes = aliasFlow ? aliasFlow.contextualTypeArguments : null;
       let typeParameterNodes = typeDefinition.typeParameterNodes;
-      let typeArguments: Type[] | null = null;
       if (typeParameterNodes) {
-        typeArguments = this.resolveTypeArguments(
-          typeParameterNodes,
+        let typeArguments = this.resolveTypeArguments(
+          typeDefinition,
           typeArgumentNodes,
           flow,
           ctxElement,
-          ctxTypes = cloneMap(ctxTypes), // update
+          ctxTypes,
           node,
           reportMode
         );
         if (!typeArguments) return null;
+        aliasTypes = cloneMap(aliasTypes);
+        this.applyTypeArguments(typeParameterNodes, typeArguments, aliasTypes);
       } else if (typeArgumentNodes && typeArgumentNodes.length > 0) {
         this.error(
           DiagnosticCode.Type_0_is_not_generic,
@@ -335,9 +338,9 @@ export class Resolver extends DiagnosticEmitter {
       }
       let type = this.resolveType(
         typeDefinition.typeNode,
-        flow,
+        aliasFlow,
         element,
-        ctxTypes,
+        aliasTypes,
         reportMode
       );
       if (!type) return null;
@@ -544,21 +547,22 @@ export class Resolver extends DiagnosticEmitter {
 
   /** Resolves an array of type arguments to concrete types. */
   resolveTypeArguments(
-    /** Type parameter nodes present. */
-    typeParameters: TypeParameterNode[],
+    /** The generic declaration. */
+    target: DeclaredElement,
     /** Type argument nodes provided. */
     typeArgumentNodes: TypeNode[] | null,
-    /** Flow */
+    /** Flow of {@link typeArgumentNodes}. */
     flow: Flow | null,
     /** Contextual element. */
     ctxElement: Element,
-    /** Contextual types, i.e. `T`. Updated in place with the new set of contextual types. */
-    ctxTypes: Map<string,Type> = new Map(),
+    /** Contextual types at the use site, i.e. `T`. */
+    ctxTypes: Map<string,Type> | null = null,
     /** Alternative report node in case of empty type arguments. */
     alternativeReportNode: Node | null = null,
     /** How to proceed with eventual diagnostics. */
     reportMode: ReportMode = ReportMode.Report
   ): Type[] | null {
+    let typeParameters = assert(target.typeParameterNodes);
     let minParameterCount = 0;
     let maxParameterCount = 0;
     for (let i = 0, k = typeParameters.length; i < k; ++i) {
@@ -582,31 +586,76 @@ export class Resolver extends DiagnosticEmitter {
       }
       return null;
     }
+    // TODO: Check type arguments against their constraints, e.g. `T extends U`?
+    // Challenges: `i64 extends number` (f64) or `U extends ArrayLike<T>` (TS-only)
     let typeArguments = new Array<Type>(maxParameterCount);
-    let oldCtxTypes = cloneMap(ctxTypes);
-    ctxTypes.clear();
-    for (let i = 0; i < maxParameterCount; ++i) {
-      let type = i < argumentCount
-        ? this.resolveType( // reports
-            typeArgumentNodes![i],
-            flow,
-            ctxElement,
-            oldCtxTypes, // update
-            reportMode
-          )
-        : this.resolveType( // reports
-            assert(typeParameters[i].defaultType),
-            flow,
-            ctxElement,
-            cloneMap(ctxTypes), // don't update
-            reportMode
-          );
+    for (let i = 0; i < argumentCount; ++i) {
+      let type = this.resolveType(
+        typeArgumentNodes![i],
+        flow,
+        ctxElement,
+        ctxTypes,
+        reportMode
+      );
       if (!type) return null;
-      // TODO: check extendsType
-      ctxTypes.set(typeParameters[i].name.text, type);
       typeArguments[i] = type;
     }
-    return typeArguments;
+    if (argumentCount == maxParameterCount) return typeArguments;
+    for (let i = argumentCount; i < maxParameterCount; ++i) typeArguments[i] = Type.auto;
+    return this.resolveDefaultTypeArguments(
+      target,
+      typeParameters,
+      typeArguments,
+      reportMode
+    );
+  }
+
+  /** Resolves omitted type arguments in declaration order. */
+  private resolveDefaultTypeArguments(
+    target: DeclaredElement,
+    parameters: TypeParameterNode[],
+    types: Type[],
+    reportMode: ReportMode
+  ): Type[] | null {
+    let flow = target.kind == ElementKind.TypeDefinition ? (<TypeDefinition>target).declaringFlow : null;
+    let parent = target.getBoundClassOrInterface();
+    let ctxTypes = cloneMap(flow ? flow.contextualTypeArguments : null);
+    if (parent) {
+      this.applyTypeArguments(parent.prototype.typeParameterNodes, parent.typeArguments, ctxTypes);
+    }
+    for (let i = 0, k = types.length; i < k; ++i) {
+      let parameter = parameters[i];
+      if (types[i] == Type.auto) {
+        let type = this.resolveType(
+          assert(parameter.defaultType),
+          flow,
+          target,
+          ctxTypes,
+          reportMode
+        );
+        if (!type) return null;
+        types[i] = type;
+      }
+      ctxTypes.set(parameter.name.text, types[i]);
+    }
+    return types;
+  }
+
+  /** Applies concrete type arguments to the specified context. */
+  private applyTypeArguments(
+    typeParameterNodes: TypeParameterNode[] | null,
+    typeArguments: Type[] | null,
+    ctxTypes: Map<string,Type>
+  ): void {
+    if (typeArguments && typeArguments.length) {
+      let parameters = assert(typeParameterNodes);
+      assert(parameters.length == typeArguments.length);
+      for (let i = 0, k = parameters.length; i < k; ++i) {
+        ctxTypes.set(parameters[i].name.text, typeArguments[i]);
+      }
+    } else {
+      assert(!typeParameterNodes || !typeParameterNodes.length);
+    }
   }
 
   /** Resolves respectively infers the concrete instance of a function by call context. */
@@ -632,8 +681,9 @@ export class Resolver extends DiagnosticEmitter {
       return this.resolveFunctionInclTypeArguments(
         prototype,
         typeArguments,
+        ctxFlow,
         ctxFlow.sourceFunction,
-        cloneMap(ctxFlow.contextualTypeArguments), // don't inherit
+        ctxFlow.contextualTypeArguments,
         node,
         reportMode
       );
@@ -644,7 +694,7 @@ export class Resolver extends DiagnosticEmitter {
       let resolvedTypeArguments = this.inferGenericTypeArguments(
         node,
         prototype,
-        prototype.typeParameterNodes,
+        null,
         ctxFlow,
         reportMode,
       );
@@ -654,7 +704,7 @@ export class Resolver extends DiagnosticEmitter {
       return this.resolveFunction(
         prototype,
         resolvedTypeArguments,
-        cloneMap(ctxFlow.contextualTypeArguments),
+        new Map(),
         reportMode
       );
     }
@@ -666,15 +716,13 @@ export class Resolver extends DiagnosticEmitter {
   private inferGenericTypeArguments(
     node: Expression,
     prototype: FunctionPrototype,
-    typeParameterNodes: TypeParameterNode[] | null,
+    classPrototype: ClassPrototype | null,
     ctxFlow: Flow,
     reportMode: ReportMode = ReportMode.Report,
   ): Type[] | null {
 
-    if (!typeParameterNodes) {
-      return null;
-    }
-
+    let target: DeclaredElement = classPrototype ? classPrototype : prototype;
+    let typeParameterNodes = assert(target.typeParameterNodes);
     let contextualTypeArguments = cloneMap(ctxFlow.contextualTypeArguments);
 
     // fill up contextual types with auto for each generic component
@@ -757,38 +805,17 @@ export class Resolver extends DiagnosticEmitter {
       }
     }
 
-    // apply concrete types to the generic function signature
+    // collect inferred type arguments
     let resolvedTypeArguments = new Array<Type>(numTypeParameters);
+    let hasDefaults = false;
     for (let i = 0; i < numTypeParameters; ++i) {
       let typeParameterNode = typeParameterNodes[i];
-      let name = typeParameterNode.name.text;
-      if (contextualTypeArguments.has(name)) {
-        let inferredType = assert(contextualTypeArguments.get(name));
-        if (inferredType != Type.auto) {
-          resolvedTypeArguments[i] = inferredType;
-          continue;
-        }
-        let defaultType = typeParameterNode.defaultType;
-        if (defaultType) {
-          // Default parameters are resolved in context of the called function, not the calling function
-          let parent = prototype.parent;
-          let defaultTypeContextualTypeArguments: Map<string, Type> | null = null;
-          if (parent.kind == ElementKind.Class) {
-            defaultTypeContextualTypeArguments = (<Class>parent).contextualTypeArguments;
-          } else if (parent.kind == ElementKind.Function) {
-            defaultTypeContextualTypeArguments = (<Function>parent).contextualTypeArguments;
-          }
-          let resolvedDefaultType = this.resolveType(
-            defaultType,
-            null,
-            prototype,
-            defaultTypeContextualTypeArguments,
-            reportMode
-          );
-          if (!resolvedDefaultType) return null;
-          resolvedTypeArguments[i] = resolvedDefaultType;
-          continue;
-        }
+      let type = assert(contextualTypeArguments.get(typeParameterNode.name.text));
+      resolvedTypeArguments[i] = type;
+      if (type != Type.auto) continue;
+      if (typeParameterNode.defaultType) {
+        hasDefaults = true;
+        continue;
       }
       // unused template, e.g. `function test<T>(): void {...}` called as `test()`
       // invalid because the type is effectively unknown inside the function body
@@ -813,7 +840,10 @@ export class Resolver extends DiagnosticEmitter {
       return null;
     }
 
-    return resolvedTypeArguments;
+    // apply defaults last
+    return hasDefaults
+      ? this.resolveDefaultTypeArguments(target, typeParameterNodes, resolvedTypeArguments, reportMode)
+      : resolvedTypeArguments;
   }
 
   /** Updates contextual types with a possibly encapsulated inferred type. */
@@ -2610,7 +2640,7 @@ export class Resolver extends DiagnosticEmitter {
         node.typeArguments,
         ctxFlow,
         ctxFlow.sourceFunction,
-        cloneMap(ctxFlow.contextualTypeArguments),
+        ctxFlow.contextualTypeArguments,
         node,
         reportMode
       );
@@ -2744,41 +2774,22 @@ export class Resolver extends DiagnosticEmitter {
       let resolvedInstance = prototype.getResolvedInstance(instanceKey);
       if (resolvedInstance) return resolvedInstance;
 
-      // inherit class specific type arguments
-      let classTypeArguments = classInstance.typeArguments;
-      if (classTypeArguments) {
-        let classTypeParameters = assert(classInstance.prototype.typeParameterNodes);
-        let numClassTypeArguments = classTypeParameters.length;
-        assert(numClassTypeArguments == classTypeParameters.length);
-        for (let i = 0; i < numClassTypeArguments; ++i) {
-          let classTypeParameterName = classTypeParameters[i].name.text;
-          // override contextual
-          ctxTypes.set(classTypeParameterName, classTypeArguments[i]);
-        }
-      }
+      this.applyTypeArguments(
+        classInstance.prototype.typeParameterNodes,
+        classInstance.typeArguments,
+        ctxTypes
+      );
     } else {
       assert(!prototype.isBound);
       let resolvedInstance = prototype.getResolvedInstance(instanceKey);
       if (resolvedInstance) return resolvedInstance;
     }
 
-    // override whatever is contextual with actual function type arguments
-    let signatureNode = prototype.functionTypeNode;
-    let typeParameterNodes = prototype.typeParameterNodes;
-    let numFunctionTypeArguments: i32;
-    if (typeArguments && (numFunctionTypeArguments = typeArguments.length) > 0) {
-      assert(typeParameterNodes && numFunctionTypeArguments == typeParameterNodes.length);
-      for (let i = 0; i < numFunctionTypeArguments; ++i) {
-        ctxTypes.set(
-          (<TypeParameterNode[]>typeParameterNodes)[i].name.text,
-          typeArguments[i]
-        );
-      }
-    } else {
-      assert(!typeParameterNodes || typeParameterNodes.length == 0);
-    }
+    // Function type parameters take precedence over class type parameters
+    this.applyTypeArguments(prototype.typeParameterNodes, typeArguments, ctxTypes);
 
     // resolve `this` type if applicable
+    let signatureNode = prototype.functionTypeNode;
     let thisType: Type | null = null;
     let explicitThisType = signatureNode.explicitThisType;
     if (explicitThisType) {
@@ -2946,16 +2957,18 @@ export class Resolver extends DiagnosticEmitter {
     return instance;
   }
 
-  /** Resolves a function prototypeby first resolving the specified type arguments. */
+  /** Resolves a function prototype by first resolving the specified type arguments. */
   resolveFunctionInclTypeArguments(
     /** The prototype of the function. */
     prototype: FunctionPrototype,
     /** Type arguments provided to be resolved. */
     typeArgumentNodes: TypeNode[] | null,
+    /** Flow of {@link typeArgumentNodes}. */
+    flow: Flow | null,
     /** Contextual element. */
     ctxElement: Element,
     /** Contextual types, i.e. `T`. */
-    ctxTypes: Map<string,Type>,
+    ctxTypes: Map<string,Type> | null,
     /** The node to use when reporting intermediate errors. */
     reportNode: Node,
     /** How to proceed with eventual diagnostics. */
@@ -2965,30 +2978,12 @@ export class Resolver extends DiagnosticEmitter {
 
     // Resolve type arguments if generic
     if (prototype.is(CommonFlags.Generic)) {
-
-      // If this is an instance method, first apply the class's type arguments
-      if (prototype.is(CommonFlags.Instance)) {
-        let classInstance = assert(prototype.getBoundClassOrInterface());
-        let classTypeArguments = classInstance.typeArguments;
-        if (classTypeArguments) {
-          let typeParameterNodes = assert(classInstance.prototype.typeParameterNodes);
-          let numClassTypeArguments = classTypeArguments.length;
-          assert(numClassTypeArguments == typeParameterNodes.length);
-          for (let i = 0; i < numClassTypeArguments; ++i) {
-            ctxTypes.set(
-              typeParameterNodes[i].name.text,
-              classTypeArguments[i]
-            );
-          }
-        }
-      }
-
-      resolvedTypeArguments = this.resolveTypeArguments( // reports
-        assert(prototype.typeParameterNodes),
+      resolvedTypeArguments = this.resolveTypeArguments(
+        prototype,
         typeArgumentNodes,
-        null,
+        flow,
         ctxElement,
-        ctxTypes, // update
+        ctxTypes,
         reportNode,
         reportMode
       );
@@ -3011,7 +3006,7 @@ export class Resolver extends DiagnosticEmitter {
     return this.resolveFunction(
       prototype,
       resolvedTypeArguments,
-      ctxTypes,
+      new Map(),
       reportMode
     );
   }
@@ -3107,20 +3102,7 @@ export class Resolver extends DiagnosticEmitter {
     let pendingClasses = this.resolveClassPending;
     pendingClasses.add(instance);
 
-    // Insert contextual type arguments for this operation. Internally, this method is always
-    // called with matching type parameter / argument counts.
-    if (typeArguments) {
-      let typeParameterNodes = assert(prototype.typeParameterNodes);
-      let numTypeParameters = typeParameterNodes.length;
-      let numTypeArguments = typeArguments.length;
-      assert(numTypeArguments == numTypeParameters);
-      for (let i = 0; i < numTypeArguments; ++i) {
-        ctxTypes.set(typeParameterNodes[i].name.text, typeArguments[i]);
-      }
-    } else {
-      let typeParameterNodes = prototype.typeParameterNodes;
-      assert(!(typeParameterNodes && typeParameterNodes.length > 0));
-    }
+    this.applyTypeArguments(prototype.typeParameterNodes, typeArguments, ctxTypes);
     instance.contextualTypeArguments = ctxTypes;
 
     let anyPending = false;
@@ -3146,7 +3128,7 @@ export class Resolver extends DiagnosticEmitter {
         extendsNode.typeArguments,
         null,
         prototype.parent, // relative to derived class
-        cloneMap(ctxTypes), // don't inherit
+        ctxTypes,
         extendsNode,
         reportMode
       );
@@ -3187,7 +3169,7 @@ export class Resolver extends DiagnosticEmitter {
           implementsNode.typeArguments,
           null,
           prototype.parent,
-          cloneMap(ctxTypes),
+          ctxTypes,
           implementsNode,
           reportMode
         );
@@ -3590,7 +3572,7 @@ export class Resolver extends DiagnosticEmitter {
     /** Contextual element. */
     ctxElement: Element,
     /** Contextual types, i.e. `T`. */
-    ctxTypes: Map<string,Type>,
+    ctxTypes: Map<string,Type> | null,
     /** The node to use when reporting intermediate errors. */
     reportNode: Node,
     /** How to proceed with eventual diagnostics. */
@@ -3608,21 +3590,22 @@ export class Resolver extends DiagnosticEmitter {
       }
 
       // if no type arguments are provided, try to infer them from the constructor call
-      if (!typeArgumentNodes && constructorPrototype && flow && ctxTypes.size == 0) {
+      if (!typeArgumentNodes && constructorPrototype && flow && (!ctxTypes || ctxTypes.size == 0)) {
         resolvedTypeArguments = this.inferGenericTypeArguments(
           reportNode as NewExpression,
           constructorPrototype,
-          prototype.typeParameterNodes,
+          prototype,
           flow,
+          reportMode
         );
       } else {
         // resolve them from the provided type argument nodes
         resolvedTypeArguments = this.resolveTypeArguments( // reports
-          assert(prototype.typeParameterNodes), // must be present if generic
+          prototype,
           typeArgumentNodes,
           flow,
           ctxElement,
-          ctxTypes, // update
+          ctxTypes,
           reportNode,
           reportMode
         );
@@ -3647,7 +3630,7 @@ export class Resolver extends DiagnosticEmitter {
     return this.resolveClass(
       prototype,
       resolvedTypeArguments,
-      ctxTypes,
+      new Map(),
       reportMode
     );
   }

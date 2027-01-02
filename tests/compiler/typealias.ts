@@ -9,12 +9,19 @@ export function alias(a: alias): alias {
 
 function outer_function(): void {
   type alias = i64;
+  type Outer = alias;
+  type Default<T = alias> = T;
   let alias: alias = 1;
   assert(nameof(alias) == nameof<i64>());
   function inner_function(): void {
     type alias = f64;
     let alias: alias = 1;
     assert(nameof(alias) == nameof<f64>());
+
+    // Aliased type and default type arguments should resolve in the declaring scope
+    assert(nameof<Outer>() == nameof<i64>());
+    assert(nameof<Default>() == nameof<i64>());
+    assert(nameof<Default<alias>>() == nameof<f64>());
   }
   inner_function();
 }

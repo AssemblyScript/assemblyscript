@@ -6253,9 +6253,8 @@ export class Compiler extends DiagnosticEmitter {
 
     // builtins handle omitted type arguments on their own. if present, however, resolve them here
     // and pass them to the builtin, even if it's still up to the builtin how to handle them.
-    let typeParameterNodes = prototype.typeParameterNodes;
     let typeArgumentNodes = expression.typeArguments;
-    if (expression.typeArguments) {
+    if (typeArgumentNodes) {
       if (!prototype.is(CommonFlags.Generic)) {
         this.error(
           DiagnosticCode.Type_0_is_not_generic,
@@ -6263,11 +6262,11 @@ export class Compiler extends DiagnosticEmitter {
         );
       }
       typeArguments = this.resolver.resolveTypeArguments(
-        assert(typeParameterNodes),
+        prototype,
         typeArgumentNodes,
         this.currentFlow,
         this.currentFlow.sourceFunction.parent,
-        cloneMap(this.currentFlow.contextualTypeArguments), // don't update
+        this.currentFlow.contextualTypeArguments,
         expression
       );
     }
@@ -8889,7 +8888,7 @@ export class Compiler extends DiagnosticEmitter {
         typeArguments,
         flow,
         flow.sourceFunction.parent, // relative to caller
-        cloneMap(flow.contextualTypeArguments),
+        flow.contextualTypeArguments,
         expression
       );
     }

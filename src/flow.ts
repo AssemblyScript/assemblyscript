@@ -413,6 +413,7 @@ export class Flow {
   addScopedTypeAlias(name: string, definition: TypeDefinition): void {
     let scopedTypeAlias = this.scopedTypeAlias;
     if (!scopedTypeAlias) this.scopedTypeAlias = scopedTypeAlias = new Map();
+    definition.declaringFlow = this;
     scopedTypeAlias.set(name, definition);
   }
 

@@ -3215,7 +3215,12 @@ export abstract class DeclaredElement extends Element {
     return identifierNode.range;
   }
 
-  /** Gets the assiciated decorator nodes. */
+  /** Gets the associated type parameter nodes, if any. */
+  get typeParameterNodes(): TypeParameterNode[] | null {
+    return null;
+  }
+
+  /** Gets the associated decorator nodes. */
   get decoratorNodes(): DecoratorNode[] | null {
     return this.declaration.decorators;
   }
@@ -3412,6 +3417,9 @@ export class File extends Element {
 /** A type definition. */
 export class TypeDefinition extends TypedElement {
 
+  /** The declaring flow of a local type alias, if applicable. */
+  declaringFlow: Flow | null = null;
+
   /** Constructs a new type definition. */
   constructor(
     /** Simple name. */
@@ -3434,7 +3442,7 @@ export class TypeDefinition extends TypedElement {
     this.decoratorFlags = decoratorFlags;
   }
 
-  /** Gets the associated type parameter nodes. */
+  /* @override */
   get typeParameterNodes(): TypeParameterNode[] | null {
     return (<TypeDeclaration>this.declaration).typeParameters;
   }
@@ -3724,7 +3732,7 @@ export class FunctionPrototype extends DeclaredElement {
     this.decoratorFlags = decoratorFlags;
   }
 
-  /** Gets the associated type parameter nodes. */
+  /* @override */
   get typeParameterNodes(): TypeParameterNode[] | null {
     return (<FunctionDeclaration>this.declaration).typeParameters;
   }
@@ -4306,7 +4314,7 @@ export class ClassPrototype extends DeclaredElement {
     this.decoratorFlags = decoratorFlags;
   }
 
-  /** Gets the associated type parameter nodes. */
+  /* @override */
   get typeParameterNodes(): TypeParameterNode[] | null {
     return (<ClassDeclaration>this.declaration).typeParameters;
   }

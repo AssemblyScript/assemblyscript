@@ -151,7 +151,43 @@
   if
    i32.const 0
    i32.const 64
-   i32.const 17
+   i32.const 19
+   i32.const 5
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 32
+  i32.const 32
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 64
+   i32.const 22
+   i32.const 5
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 32
+  i32.const 32
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 64
+   i32.const 23
+   i32.const 5
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 112
+  i32.const 112
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 64
+   i32.const 24
    i32.const 5
    call $~lib/builtins/abort
    unreachable
@@ -177,7 +213,7 @@
   if
    i32.const 0
    i32.const 64
-   i32.const 13
+   i32.const 15
    i32.const 3
    call $~lib/builtins/abort
    unreachable
