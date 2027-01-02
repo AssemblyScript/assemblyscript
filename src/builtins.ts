@@ -3616,10 +3616,7 @@ function builtin_assert(ctx: BuiltinFunctionContext): ExpressionRef {
       case TypeKind.Struct:
       case TypeKind.Array:
       case TypeKind.I31:
-      case TypeKind.String:
-      case TypeKind.StringviewWTF8:
-      case TypeKind.StringviewWTF16:
-      case TypeKind.StringviewIter: return module.if(module.ref_is_null(arg0), abort);
+      case TypeKind.String: return module.if(module.ref_is_null(arg0), abort);
     }
   } else {
     compiler.currentType = type.nonNullableType;
@@ -3697,10 +3694,7 @@ function builtin_assert(ctx: BuiltinFunctionContext): ExpressionRef {
       case TypeKind.Struct:
       case TypeKind.Array:
       case TypeKind.I31:
-      case TypeKind.String:
-      case TypeKind.StringviewWTF8:
-      case TypeKind.StringviewWTF16:
-      case TypeKind.StringviewIter: {
+      case TypeKind.String: {
         let temp = flow.getTempLocal(type);
         let ret = module.if(
           module.ref_is_null(

@@ -1028,9 +1028,6 @@ export class Program extends DiagnosticEmitter {
     this.registerNativeType(CommonNames.ref_array, Type.array);
     this.registerNativeType(CommonNames.ref_i31, Type.i31);
     this.registerNativeType(CommonNames.ref_string, Type.string);
-    this.registerNativeType(CommonNames.ref_stringview_wtf8, Type.stringview_wtf8);
-    this.registerNativeType(CommonNames.ref_stringview_wtf16, Type.stringview_wtf16);
-    this.registerNativeType(CommonNames.ref_stringview_iter, Type.stringview_iter);
 
     // register compiler hints
     this.registerConstantInteger(CommonNames.ASC_TARGET, Type.i32,
@@ -1986,10 +1983,7 @@ export class Program extends DiagnosticEmitter {
         return this.checkFeatureEnabled(Feature.ReferenceTypes, reportNode)
             && this.checkFeatureEnabled(Feature.GC, reportNode);
       }
-      case TypeKind.String:
-      case TypeKind.StringviewWTF8:
-      case TypeKind.StringviewWTF16:
-      case TypeKind.StringviewIter: {
+      case TypeKind.String: {
         return this.checkFeatureEnabled(Feature.ReferenceTypes, reportNode)
             && this.checkFeatureEnabled(Feature.Strings, reportNode);
       }

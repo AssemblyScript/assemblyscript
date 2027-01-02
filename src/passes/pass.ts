@@ -580,31 +580,11 @@ export abstract class Visitor {
     // unimp
   }
 
-  visitStringAs(expr: ExpressionRef): void {
-    // unimp
-  }
-
-  visitStringWTF8Advance(expr: ExpressionRef): void {
-    // unimp
-  }
-
   visitStringWTF16Get(expr: ExpressionRef): void {
     // unimp
   }
 
-  visitStringIterNext(expr: ExpressionRef): void {
-    // unimp
-  }
-
-  visitStringIterMove(expr: ExpressionRef): void {
-    // unimp
-  }
-
   visitStringSliceWTF(expr: ExpressionRef): void {
-    // unimp
-  }
-
-  visitStringSliceIter(expr: ExpressionRef): void {
     // unimp
   }
 

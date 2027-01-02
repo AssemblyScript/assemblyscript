@@ -136,9 +136,6 @@ export namespace CommonNames {
   export const ref_array = "ref_array";
   export const ref_i31 = "ref_i31";
   export const ref_string = "ref_string";
-  export const ref_stringview_wtf8 = "ref_stringview_wtf8";
-  export const ref_stringview_wtf16 = "ref_stringview_wtf16";
-  export const ref_stringview_iter = "ref_stringview_iter";
   export const i8x16 = "i8x16";
   export const u8x16 = "u8x16";
   export const i16x8 = "i16x8";

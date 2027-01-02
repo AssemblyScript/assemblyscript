@@ -67,18 +67,6 @@ declare type i31ref = ref_i31 | null;
 declare type ref_string = object;
 /** Canonical nullable string reference. */
 declare type stringref = ref_string | null;
-/** Non-nullable WTF-8 string view. */
-declare type ref_stringview_wtf8 = object;
-/** Canonical nullable WTF-8 string view. */
-declare type stringview_wtf8 = ref_stringview_wtf8 | null;
-/** Non-nullable WTF-16 string view. */
-declare type ref_stringview_wtf16 = object;
-/** Canonical nullable WTF-16 string view. */
-declare type stringview_wtf16 = ref_stringview_wtf16 | null;
-/** Non-nullable string iterator. */
-declare type ref_stringview_iter = object;
-/** Canonical nullable string iterator. */
-declare type stringview_iter = ref_stringview_iter | null;
 
 // Compiler hints
 

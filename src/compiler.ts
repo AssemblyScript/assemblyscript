@@ -4971,9 +4971,6 @@ export class Compiler extends DiagnosticEmitter {
       case TypeKind.Array:
       case TypeKind.I31: return module.ref_eq(leftExpr, rightExpr);
       case TypeKind.String: return module.string_eq(leftExpr, rightExpr);
-      case TypeKind.StringviewWTF8:
-      case TypeKind.StringviewWTF16:
-      case TypeKind.StringviewIter:
       case TypeKind.Func:
       case TypeKind.Extern:
       case TypeKind.Any: {
@@ -5029,9 +5026,6 @@ export class Compiler extends DiagnosticEmitter {
           module.string_eq(leftExpr, rightExpr)
         );
       }
-      case TypeKind.StringviewWTF8:
-      case TypeKind.StringviewWTF16:
-      case TypeKind.StringviewIter:
       case TypeKind.Func:
       case TypeKind.Extern:
       case TypeKind.Any: {
@@ -10142,10 +10136,7 @@ export class Compiler extends DiagnosticEmitter {
       case TypeKind.Eq:
       case TypeKind.Struct:
       case TypeKind.Array:
-      case TypeKind.String:
-      case TypeKind.StringviewWTF8:
-      case TypeKind.StringviewWTF16:
-      case TypeKind.StringviewIter: {
+      case TypeKind.String: {
         if (type.is(TypeFlags.Nullable)) return module.ref_null(type.toRef());
         assert(false); // TODO: check that refs are nullable in callers?
         return module.unreachable();
@@ -10303,10 +10294,7 @@ export class Compiler extends DiagnosticEmitter {
       case TypeKind.Struct:
       case TypeKind.Array:
       case TypeKind.I31:
-      case TypeKind.String:
-      case TypeKind.StringviewWTF8:
-      case TypeKind.StringviewWTF16:
-      case TypeKind.StringviewIter: {
+      case TypeKind.String: {
         // Needs to be true (i.e. not zero) when the ref is _not_ null,
         // which means `ref.is_null` returns false (i.e. zero).
         return module.unary(UnaryOp.EqzI32, module.ref_is_null(expr));
