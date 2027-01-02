@@ -27,10 +27,10 @@
  (global $~lib/rt/itcms/fromSpace (mut i32) (i32.const 0))
  (global $~lib/rt/tlsf/ROOT (mut i32) (i32.const 0))
  (global $~lib/native/ASC_LOW_MEMORY_LIMIT i32 (i32.const 0))
- (global $~lib/rt/__rtti_base i32 (i32.const 544))
- (global $~lib/memory/__data_end i32 (i32.const 584))
- (global $~lib/memory/__stack_pointer (mut i32) (i32.const 33352))
- (global $~lib/memory/__heap_base i32 (i32.const 33352))
+ (global $~lib/rt/__rtti_base i32 (i32.const 576))
+ (global $~lib/memory/__data_end i32 (i32.const 620))
+ (global $~lib/memory/__stack_pointer (mut i32) (i32.const 33388))
+ (global $~lib/memory/__heap_base i32 (i32.const 33388))
  (memory $0 1)
  (data $0 (i32.const 12) "<\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00 \00\00\00c\00a\00l\00l\00-\00i\00n\00f\00e\00r\00r\00e\00d\00.\00t\00s\00\00\00\00\00\00\00\00\00\00\00\00\00")
  (data $1 (i32.const 76) "\1c\00\00\00\00\00\00\00\00\00\00\00\04\00\00\00\08\00\00\00\01\00\00\00\00\00\00\00\00\00\00\00")
@@ -43,9 +43,10 @@
  (data $8 (i32.const 396) ",\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\14\00\00\00~\00l\00i\00b\00/\00r\00t\00.\00t\00s\00\00\00\00\00\00\00\00\00")
  (data $9 (i32.const 448) "\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
  (data $10 (i32.const 476) "<\00\00\00\00\00\00\00\00\00\00\00\02\00\00\00\1e\00\00\00~\00l\00i\00b\00/\00r\00t\00/\00t\00l\00s\00f\00.\00t\00s\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
- (data $11 (i32.const 544) "\t\00\00\00 \00\00\00 \00\00\00 \00\00\00\00\00\00\00\00\00\00\00\00\00\00\00 \00\00\00 \00\00\00 \00\00\00")
- (table $0 3 3 funcref)
- (elem $0 (i32.const 1) $start:call-inferred~anonymous|0 $start:call-inferred~anonymous|1)
+ (data $11 (i32.const 540) "\1c\00\00\00\00\00\00\00\00\00\00\00\08\00\00\00\08\00\00\00\03\00\00\00\00\00\00\00\00\00\00\00")
+ (data $12 (i32.const 576) "\n\00\00\00 \00\00\00 \00\00\00 \00\00\00\00\00\00\00\00\00\00\00\00\00\00\00 \00\00\00 \00\00\00\00\00\00\00 \00\00\00")
+ (table $0 4 4 funcref)
+ (elem $0 (i32.const 1) $start:call-inferred~anonymous|0 $start:call-inferred~anonymous|1 $call-inferred/Bar.twice)
  (export "memory" (memory $0))
  (start $~start)
  (func $call-inferred/foo<i32> (param $a i32) (result i32)
@@ -2315,6 +2316,16 @@
   local.get $a
   return
  )
+ (func $call-inferred/Bar.twice (param $n i32) (result i32)
+  local.get $n
+  i32.const 2
+  i32.mul
+  return
+ )
+ (func $call-inferred/foo<%28i32%29=>i32> (param $a i32) (result i32)
+  local.get $a
+  return
+ )
  (func $~lib/rt/__visit_globals (param $0 i32)
   (local $1 i32)
   i32.const 352
@@ -2360,46 +2371,64 @@
   local.get $1
   call $~lib/function/Function<%28%29=>f64>#__visit
  )
+ (func $~lib/function/Function<%28i32%29=>i32>#get:_env (param $this i32) (result i32)
+  local.get $this
+  i32.load offset=4
+ )
+ (func $~lib/function/Function<%28i32%29=>i32>~visit (param $0 i32) (param $1 i32)
+  local.get $0
+  local.get $1
+  call $~lib/object/Object~visit
+  local.get $0
+  local.get $1
+  call $~lib/function/Function<%28i32%29=>i32>#__visit
+ )
  (func $~lib/rt/__visit_members (param $0 i32) (param $1 i32)
   block $invalid
    block $call-inferred/Baz<i32>
-    block $call-inferred/Bar
-     block $call-inferred/Foo<i32>
-      block $~lib/function/Function<%28%29=>f64>
-       block $~lib/function/Function<%28%29=>i32>
-        block $~lib/arraybuffer/ArrayBufferView
-         block $~lib/string/String
-          block $~lib/arraybuffer/ArrayBuffer
-           block $~lib/object/Object
-            local.get $0
-            i32.const 8
-            i32.sub
-            i32.load
-            br_table $~lib/object/Object $~lib/arraybuffer/ArrayBuffer $~lib/string/String $~lib/arraybuffer/ArrayBufferView $~lib/function/Function<%28%29=>i32> $~lib/function/Function<%28%29=>f64> $call-inferred/Foo<i32> $call-inferred/Bar $call-inferred/Baz<i32> $invalid
+    block $~lib/function/Function<%28i32%29=>i32>
+     block $call-inferred/Bar
+      block $call-inferred/Foo<i32>
+       block $~lib/function/Function<%28%29=>f64>
+        block $~lib/function/Function<%28%29=>i32>
+         block $~lib/arraybuffer/ArrayBufferView
+          block $~lib/string/String
+           block $~lib/arraybuffer/ArrayBuffer
+            block $~lib/object/Object
+             local.get $0
+             i32.const 8
+             i32.sub
+             i32.load
+             br_table $~lib/object/Object $~lib/arraybuffer/ArrayBuffer $~lib/string/String $~lib/arraybuffer/ArrayBufferView $~lib/function/Function<%28%29=>i32> $~lib/function/Function<%28%29=>f64> $call-inferred/Foo<i32> $call-inferred/Bar $~lib/function/Function<%28i32%29=>i32> $call-inferred/Baz<i32> $invalid
+            end
+            return
            end
            return
           end
           return
          end
+         local.get $0
+         local.get $1
+         call $~lib/arraybuffer/ArrayBufferView~visit
          return
         end
         local.get $0
         local.get $1
-        call $~lib/arraybuffer/ArrayBufferView~visit
+        call $~lib/function/Function<%28%29=>i32>~visit
         return
        end
        local.get $0
        local.get $1
-       call $~lib/function/Function<%28%29=>i32>~visit
+       call $~lib/function/Function<%28%29=>f64>~visit
        return
       end
-      local.get $0
-      local.get $1
-      call $~lib/function/Function<%28%29=>f64>~visit
       return
      end
      return
     end
+    local.get $0
+    local.get $1
+    call $~lib/function/Function<%28i32%29=>i32>~visit
     return
    end
    return
@@ -2414,8 +2443,8 @@
   global.get $~lib/memory/__data_end
   i32.lt_s
   if
-   i32.const 33376
-   i32.const 33424
+   i32.const 33408
+   i32.const 33456
    i32.const 1
    i32.const 1
    call $~lib/builtins/abort
@@ -2511,7 +2540,7 @@
   if
    global.get $~lib/memory/__stack_pointer
    i32.const 4
-   i32.const 8
+   i32.const 9
    call $~lib/rt/itcms/__new
    local.tee $this
    i32.store
@@ -2539,8 +2568,9 @@
   (local $0 i32)
   (local $1 i32)
   (local $2 i32)
+  (local $3 i32)
   global.get $~lib/memory/__stack_pointer
-  i32.const 12
+  i32.const 16
   i32.sub
   global.set $~lib/memory/__stack_pointer
   call $~stack_check
@@ -2548,8 +2578,8 @@
   i64.const 0
   i64.store
   global.get $~lib/memory/__stack_pointer
-  i32.const 0
-  i32.store offset=8
+  i64.const 0
+  i64.store offset=8
   i32.const 42
   call $call-inferred/foo<i32>
   i32.const 42
@@ -2591,21 +2621,21 @@
   end
   global.get $~lib/memory/__stack_pointer
   i32.const 96
-  local.set $2
+  local.set $3
   global.get $~lib/memory/__stack_pointer
-  local.get $2
+  local.get $3
   i32.store
-  local.get $2
+  local.get $3
   call $call-inferred/foo<%28%29=>i32>
   local.tee $0
   i32.store offset=4
   global.get $~lib/memory/__stack_pointer
   i32.const 128
-  local.set $2
+  local.set $3
   global.get $~lib/memory/__stack_pointer
-  local.get $2
+  local.get $3
   i32.store
-  local.get $2
+  local.get $3
   call $call-inferred/foo<%28%29=>f64>
   local.tee $1
   i32.store offset=8
@@ -2676,11 +2706,11 @@
   i32.const 0
   i32.const 42
   call $call-inferred/Foo<i32>#constructor
-  local.set $2
+  local.set $3
   global.get $~lib/memory/__stack_pointer
-  local.get $2
+  local.get $3
   i32.store
-  local.get $2
+  local.get $3
   call $call-inferred/Foo<i32>#get:value
   i32.const 42
   i32.eq
@@ -2695,11 +2725,11 @@
   end
   i32.const 42
   call $call-inferred/Foo.create<i32>
-  local.set $2
+  local.set $3
   global.get $~lib/memory/__stack_pointer
-  local.get $2
+  local.get $3
   i32.store
-  local.get $2
+  local.get $3
   call $call-inferred/Foo<i32>#get:value
   i32.const 42
   i32.eq
@@ -2714,11 +2744,11 @@
   end
   i32.const 0
   call $call-inferred/Bar#constructor
-  local.set $2
+  local.set $3
   global.get $~lib/memory/__stack_pointer
-  local.get $2
+  local.get $3
   i32.store
-  local.get $2
+  local.get $3
   i32.const 42
   call $call-inferred/Bar#doSomething<i32>
   i32.const 42
@@ -2727,19 +2757,46 @@
   if
    i32.const 0
    i32.const 32
-   i32.const 38
+   i32.const 42
    i32.const 1
+   call $~lib/builtins/abort
+   unreachable
+  end
+  global.get $~lib/memory/__stack_pointer
+  i32.const 560
+  local.set $3
+  global.get $~lib/memory/__stack_pointer
+  local.get $3
+  i32.store
+  local.get $3
+  call $call-inferred/foo<%28i32%29=>i32>
+  local.tee $2
+  i32.store offset=12
+  i32.const 21
+  i32.const 1
+  global.set $~argumentsLength
+  local.get $2
+  i32.load
+  call_indirect (type $0)
+  i32.const 42
+  i32.eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 32
+   i32.const 47
+   i32.const 3
    call $~lib/builtins/abort
    unreachable
   end
   i32.const 0
   i32.const 42
   call $call-inferred/Baz<i32>#constructor
-  local.set $2
+  local.set $3
   global.get $~lib/memory/__stack_pointer
-  local.get $2
+  local.get $3
   i32.store
-  local.get $2
+  local.get $3
   call $call-inferred/Foo<i32>#get:value
   i32.const 42
   i32.eq
@@ -2747,13 +2804,13 @@
   if
    i32.const 0
    i32.const 32
-   i32.const 41
+   i32.const 51
    i32.const 1
    call $~lib/builtins/abort
    unreachable
   end
   global.get $~lib/memory/__stack_pointer
-  i32.const 12
+  i32.const 16
   i32.add
   global.set $~lib/memory/__stack_pointer
  )
@@ -2798,6 +2855,30 @@
   i32.store
   local.get $2
   call $~lib/function/Function<%28%29=>f64>#get:_env
+  local.get $cookie
+  call $~lib/rt/itcms/__visit
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.add
+  global.set $~lib/memory/__stack_pointer
+ )
+ (func $~lib/function/Function<%28i32%29=>i32>#__visit (param $this i32) (param $cookie i32)
+  (local $2 i32)
+  global.get $~lib/memory/__stack_pointer
+  i32.const 4
+  i32.sub
+  global.set $~lib/memory/__stack_pointer
+  call $~stack_check
+  global.get $~lib/memory/__stack_pointer
+  i32.const 0
+  i32.store
+  local.get $this
+  local.set $2
+  global.get $~lib/memory/__stack_pointer
+  local.get $2
+  i32.store
+  local.get $2
+  call $~lib/function/Function<%28i32%29=>i32>#get:_env
   local.get $cookie
   call $~lib/rt/itcms/__visit
   global.get $~lib/memory/__stack_pointer

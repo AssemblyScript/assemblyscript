@@ -50,6 +50,14 @@
 * `cli/` contains frontend tests.
 * See `tests/README.md` for test conventions and fixture generation.
 
+Guidelines:
+
+* Name test files after the feature they exercise, optionally followed by a more specific aspect of that feature, separated by a hyphen.
+* Extend an existing test where appropriate.
+* Give individual test cases or groups of related cases a brief leading comment describing the expected behavior, typically phrased as "X should do Y". Include a reference to the original issue where helpful, e.g. `(issue #123)`.
+* Use blocks where useful to keep individual cases self-contained.
+* Use the suffixes `-errors` and `-warnings` for tests expecting diagnostics. Note that compiler tests specifying `stderr` do not execute.
+
 ## Code conventions
 
 * Place functionality where the information required to implement it is naturally available.

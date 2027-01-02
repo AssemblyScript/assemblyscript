@@ -30,12 +30,22 @@ assert(new Foo(42).value == 42);
 assert(Foo.create(42).value == 42);
 
 class Bar {
+  static twice(n: i32): i32 {
+    return n * 2;
+  }
+
   doSomething<T>(a: T): T {
     return a;
   }
 }
 
 assert(new Bar().doSomething(42) == 42);
+
+// Passing a static method as an argument should infer its function type
+{
+  let fn = foo(Bar.twice);
+  assert(fn(21) == 42);
+}
 
 class Baz<T> extends Foo<T> {}
 assert(new Baz(42).value == 42);

@@ -1,0 +1,8 @@
+{
+  "stderr": [
+    "TS1140: Type argument expected.",
+    "accept(generic);",
+    "TS1140: Type argument expected.",
+    "accept(Example.generic);"
+  ]
+}

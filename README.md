@@ -43,7 +43,7 @@ AssemblyScript aims to be a capable high-level and low-level language simultaneo
 * Where practical, the standard library is implemented in AssemblyScript itself, using the same low-level functionality available to users.
 * Compilation proceeds in two main stages. Tokenization and parsing produce an abstract syntax tree. Compilation with intertwined resolution produces Binaryen IR. Binaryen provides subsequent optimization and lowering passes.
 * Code generation favors a natural representation in Binaryen IR, leaving general-purpose optimization to Binaryen.
-* Compilation and resolution are demand-driven. The resolver determines types and program elements as needed, while the compiler generates instructions for code reachable from a program's entry points. Resolution and compilation are intended to agree on the type of an expression given the same context.
+* The resolver determines types and program elements on demand, while the compiler generates instructions for code reachable from entry points. Both agree on the type of an expression given the same context.
 * Generic classes and functions are specialized on demand for their concrete type arguments, producing monomorphic code.
 * Where control flow can be determined at compile time based on known values, only reachable branches are resolved and compiled. In particular, generic code may contain branches that are only valid for certain type arguments.
 * The compiler is written in a common subset of TypeScript and AssemblyScript, compiling to both JavaScript and WebAssembly. Both implementations are expected to produce identical output.

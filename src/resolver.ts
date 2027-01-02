@@ -1273,7 +1273,19 @@ export class Resolver extends DiagnosticEmitter {
     }
     let element = this.lookupIdentifierExpression(node, ctxFlow, ctxElement, reportMode);
     if (!element) return null;
-    if (element.kind == ElementKind.FunctionPrototype) {
+    return this.resolveValueType(node, element, reportMode);
+  }
+
+  /** Resolves the type of an element used as a value. */
+  private resolveValueType(
+    /** The expression to resolve. */
+    node: Expression,
+    /** The element obtained by looking up the expression. */
+    element: Element,
+    /** How to proceed with eventual diagnostics. */
+    reportMode: ReportMode = ReportMode.Report
+  ): Type | null {
+    if (element.kind == ElementKind.FunctionPrototype && !element.is(CommonFlags.Generic)) {
       let instance = this.resolveFunction(<FunctionPrototype>element, null, new Map(), reportMode);
       if (!instance) return null;
       element = instance;
@@ -1521,16 +1533,7 @@ export class Resolver extends DiagnosticEmitter {
   ): Type | null {
     let element = this.lookupPropertyAccessExpression(node, ctxFlow, ctxType, reportMode);
     if (!element) return null;
-    let type = this.getTypeOfElement(element);
-    if (!type) {
-      if (reportMode == ReportMode.Report) {
-        this.error(
-          DiagnosticCode.Expression_cannot_be_represented_by_a_type,
-          node.range
-        );
-      }
-    }
-    return type;
+    return this.resolveValueType(node, element, reportMode);
   }
 
   /** Looks up the program element the specified element access expression refers to. */
@@ -1581,16 +1584,7 @@ export class Resolver extends DiagnosticEmitter {
   ): Type | null {
     let element = this.lookupElementAccessExpression(node, ctxFlow, ctxType, reportMode);
     if (!element) return null;
-    let type = this.getTypeOfElement(element);
-    if (!type) {
-      if (reportMode == ReportMode.Report) {
-        this.error(
-          DiagnosticCode.Expression_cannot_be_represented_by_a_type,
-          node.range
-        );
-      }
-    }
-    return type;
+    return this.resolveValueType(node, element, reportMode);
   }
 
   /** Determines the final type of an integer literal given the specified contextual type. */
@@ -1761,16 +1755,7 @@ export class Resolver extends DiagnosticEmitter {
       case AssertionKind.Const: {
         let element = this.lookupExpression(node, ctxFlow, ctxType, reportMode);
         if (!element) return null;
-        let type = this.getTypeOfElement(element);
-        if (!type) {
-          if (reportMode == ReportMode.Report) {
-            this.error(
-              DiagnosticCode.Expression_cannot_be_represented_by_a_type,
-              node.range
-            );
-          }
-        }
-        return type;
+        return this.resolveValueType(node, element, reportMode);
       }
       default: assert(false);
     }
@@ -2237,16 +2222,7 @@ export class Resolver extends DiagnosticEmitter {
   ): Type | null {
     let element = this.lookupThisExpression(node, ctxFlow, ctxType, reportMode);
     if (!element) return null;
-    let type = this.getTypeOfElement(element);
-    if (!type) {
-      if (reportMode == ReportMode.Report) {
-        this.error(
-          DiagnosticCode.Expression_cannot_be_represented_by_a_type,
-          node.range
-        );
-      }
-    }
-    return type;
+    return this.resolveValueType(node, element, reportMode);
   }
 
   /** Looks up the program element the specified super expression refers to. */
@@ -2299,16 +2275,7 @@ export class Resolver extends DiagnosticEmitter {
   ): Type | null {
     let element = this.lookupSuperExpression(node, ctxFlow, ctxType, reportMode);
     if (!element) return null;
-    let type = this.getTypeOfElement(element);
-    if (!type) {
-      if (reportMode == ReportMode.Report) {
-        this.error(
-          DiagnosticCode.Expression_cannot_be_represented_by_a_type,
-          node.range
-        );
-      }
-    }
-    return type;
+    return this.resolveValueType(node, element, reportMode);
   }
 
   /** Looks up the program element the specified literal expression refers to. */
@@ -2420,16 +2387,7 @@ export class Resolver extends DiagnosticEmitter {
   ): Type | null {
     let element = this.lookupLiteralExpression(node, ctxFlow, ctxType, reportMode);
     if (!element) return null;
-    let type = this.getTypeOfElement(element);
-    if (!type) {
-      if (reportMode == ReportMode.Report) {
-        this.error(
-          DiagnosticCode.Expression_cannot_be_represented_by_a_type,
-          node.range
-        );
-      }
-    }
-    return type;
+    return this.resolveValueType(node, element, reportMode);
   }
 
   /** Looks up the program element the specified call expression refers to. */
@@ -2679,16 +2637,7 @@ export class Resolver extends DiagnosticEmitter {
   ): Type | null {
     let element = this.lookupNewExpression(node, ctxFlow, ctxType, reportMode);
     if (!element) return null;
-    let type = this.getTypeOfElement(element);
-    if (!type) {
-      if (reportMode == ReportMode.Report) {
-        this.error(
-          DiagnosticCode.Expression_cannot_be_represented_by_a_type,
-          node.range
-        );
-      }
-    }
-    return type;
+    return this.resolveValueType(node, element, reportMode);
   }
 
   /** Looks up the program element the specified function expression refers to. */
