@@ -222,6 +222,30 @@
   i32.const 4
   i32.add
   global.set $~lib/memory/__stack_pointer
+  i32.const 1056
+  i32.const 1056
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 1088
+   i32.const 43
+   i32.const 3
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 1056
+  i32.const 1056
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 1088
+   i32.const 44
+   i32.const 3
+   call $~lib/builtins/abort
+   unreachable
+  end
  )
  (func $typealias/outer_function~inner_function
   i32.const 1136

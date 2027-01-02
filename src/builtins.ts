@@ -44,7 +44,7 @@ import {
   LiteralExpression,
   ArrayLiteralExpression,
   IdentifierExpression,
-  NamedTypeNode
+  TypeNode
 } from "./ast";
 
 import {
@@ -87,7 +87,6 @@ import {
   Class,
   PropertyPrototype,
   VariableLikeElement,
-  Element,
   OperatorKind
 } from "./program";
 
@@ -773,17 +772,6 @@ export namespace BuiltinNames {
   export const Object = "~lib/object/Object";
 }
 
-/** Builtin types context. */
-export class BuiltinTypesContext {
-  constructor(
-    public resolver: Resolver,
-    public node: NamedTypeNode,
-    public ctxElement: Element,
-    public ctxTypes: Map<string, Type> | null,
-    public reportMode: ReportMode
-  ) {}
-}
-
 /** Builtin variable compilation context. */
 export class BuiltinVariableContext {
   constructor(
@@ -820,8 +808,20 @@ export class BuiltinFunctionContext {
   ) {}
 }
 
+/** Resolves a builtin type given its type argument. */
+type BuiltinTypeResolver = (
+  /** Resolved type argument. */
+  typeArgument: Type,
+  /** Resolver reference. */
+  resolver: Resolver,
+  /** Corresponding type argument node for diagnostics. */
+  typeArgumentNode: TypeNode,
+  /** How to proceed with eventual diagnostics. */
+  reportMode: ReportMode
+) => Type | null;
+
 /** Builtin types map. */
-export const builtinTypes = new Map<string, (ctx: BuiltinTypesContext) => Type | null>();
+export const builtinTypes = new Map<string, BuiltinTypeResolver>();
 
 /** Builtin functions map. */
 export const builtinFunctions = new Map<string, (ctx: BuiltinFunctionContext) => ExpressionRef>();
@@ -831,16 +831,14 @@ export const builtinVariables_onCompile = new Map<string, (ctx: BuiltinVariableC
 export const builtinVariables_onAccess = new Map<string, (ctx: BuiltinVariableContext) => ExpressionRef>();
 
 // === Builtin Types ==========================================================================
-function builtin_resolveNativeType(ctx: BuiltinTypesContext): Type | null {
-  let resolver = ctx.resolver;
-  let node = ctx.node;
-  let ctxElement = ctx.ctxElement;
-  let ctxTypes = ctx.ctxTypes;
-  let reportMode = ctx.reportMode;
-  const typeArgumentNode = resolver.ensureOneTypeArgument(node, reportMode);
-  if (!typeArgumentNode) return null;
-  let typeArgument = resolver.resolveType(typeArgumentNode, null, ctxElement, ctxTypes, reportMode);
-  if (!typeArgument) return null;
+
+/** {@link BuiltinTypeResolver} for `native<T>`. */
+function builtin_resolveNativeType(
+  typeArgument: Type,
+  resolver: Resolver,
+  typeArgumentNode: TypeNode,
+  reportMode: ReportMode
+): Type | null {
   switch (typeArgument.kind) {
     case TypeKind.I8:
     case TypeKind.I16:
@@ -863,16 +861,13 @@ function builtin_resolveNativeType(ctx: BuiltinTypesContext): Type | null {
 }
 builtinTypes.set(CommonNames.native, builtin_resolveNativeType);
 
-function builtin_resolveIndexOfType(ctx: BuiltinTypesContext): Type | null {
-  let resolver = ctx.resolver;
-  let node = ctx.node;
-  let ctxElement = ctx.ctxElement;
-  let ctxTypes = ctx.ctxTypes;
-  let reportMode = ctx.reportMode;
-  const typeArgumentNode = resolver.ensureOneTypeArgument(node, reportMode);
-  if (!typeArgumentNode) return null;
-  let typeArgument = resolver.resolveType(typeArgumentNode, null, ctxElement, ctxTypes, reportMode);
-  if (!typeArgument) return null;
+/** {@link BuiltinTypeResolver} for `indexof<T>`. */
+function builtin_resolveIndexOfType(
+  typeArgument: Type,
+  resolver: Resolver,
+  typeArgumentNode: TypeNode,
+  reportMode: ReportMode
+): Type | null {
   let classReference = typeArgument.classReference;
   if (!classReference) {
     if (reportMode == ReportMode.Report) {
@@ -904,16 +899,13 @@ function builtin_resolveIndexOfType(ctx: BuiltinTypesContext): Type | null {
 }
 builtinTypes.set(CommonNames.indexof, builtin_resolveIndexOfType);
 
-function builtin_resolveValueOfType(ctx: BuiltinTypesContext): Type | null {
-  let resolver = ctx.resolver;
-  let node = ctx.node;
-  let ctxElement = ctx.ctxElement;
-  let ctxTypes = ctx.ctxTypes;
-  let reportMode = ctx.reportMode;
-  const typeArgumentNode = resolver.ensureOneTypeArgument(node, reportMode);
-  if (!typeArgumentNode) return null;
-  let typeArgument = resolver.resolveType(typeArgumentNode, null, ctxElement, ctxTypes, reportMode);
-  if (!typeArgument) return null;
+/** {@link BuiltinTypeResolver} for `valueof<T>`. */
+function builtin_resolveValueOfType(
+  typeArgument: Type,
+  resolver: Resolver,
+  typeArgumentNode: TypeNode,
+  reportMode: ReportMode
+): Type | null {
   let classReference = typeArgument.getClassOrWrapper(resolver.program);
   if (classReference) {
     let overload = classReference.lookupOverload(OperatorKind.IndexedGet);
@@ -929,16 +921,13 @@ function builtin_resolveValueOfType(ctx: BuiltinTypesContext): Type | null {
 }
 builtinTypes.set(CommonNames.valueof, builtin_resolveValueOfType);
 
-function builtin_resolveReturnOfType(ctx: BuiltinTypesContext): Type | null {
-  let resolver = ctx.resolver;
-  let node = ctx.node;
-  let ctxElement = ctx.ctxElement;
-  let ctxTypes = ctx.ctxTypes;
-  let reportMode = ctx.reportMode;
-  const typeArgumentNode = resolver.ensureOneTypeArgument(node, reportMode);
-  if (!typeArgumentNode) return null;
-  let typeArgument = resolver.resolveType(typeArgumentNode, null, ctxElement, ctxTypes, reportMode);
-  if (!typeArgument) return null;
+/** {@link BuiltinTypeResolver} for `returnof<T>`. */
+function builtin_resolveReturnOfType(
+  typeArgument: Type,
+  resolver: Resolver,
+  typeArgumentNode: TypeNode,
+  reportMode: ReportMode
+): Type | null {
   let signatureReference = typeArgument.getSignature();
   if (signatureReference) return signatureReference.returnType;
   if (reportMode == ReportMode.Report) {
@@ -951,16 +940,13 @@ function builtin_resolveReturnOfType(ctx: BuiltinTypesContext): Type | null {
 }
 builtinTypes.set(CommonNames.returnof, builtin_resolveReturnOfType);
 
-function builtin_resolveNonnullableType(ctx: BuiltinTypesContext): Type | null {
-  let resolver = ctx.resolver;
-  let node = ctx.node;
-  let ctxElement = ctx.ctxElement;
-  let ctxTypes = ctx.ctxTypes;
-  let reportMode = ctx.reportMode;
-  const typeArgumentNode = resolver.ensureOneTypeArgument(node, reportMode);
-  if (!typeArgumentNode) return null;
-  let typeArgument = resolver.resolveType(typeArgumentNode, null, ctxElement, ctxTypes, reportMode);
-  if (!typeArgument) return null;
+/** {@link BuiltinTypeResolver} for `nonnull<T>`. */
+function builtin_resolveNonnullableType(
+  typeArgument: Type,
+  resolver: Resolver,
+  typeArgumentNode: TypeNode,
+  reportMode: ReportMode
+): Type | null {
   if (!typeArgument.isNullableReference) return typeArgument;
   return typeArgument.nonNullableType;
 }

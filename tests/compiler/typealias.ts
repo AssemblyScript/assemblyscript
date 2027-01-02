@@ -37,5 +37,10 @@ generic_type_alias();
 function alias_in_type_arguments(): void {
   type alias = i64;
   assert(idof<Array<alias>>() == idof<Array<i64>>());
+
+  // Builtin types should resolve their type argument in the current scope
+  type Fn = () => alias;
+  assert(nameof<native<alias>>() == nameof<i64>());
+  assert(nameof<returnof<Fn>>() == nameof<i64>());
 }
 alias_in_type_arguments();

@@ -245,6 +245,30 @@
   i32.const 6
   i32.eq
   drop
+  i32.const 32
+  i32.const 32
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 64
+   i32.const 43
+   i32.const 3
+   call $~lib/builtins/abort
+   unreachable
+  end
+  i32.const 32
+  i32.const 32
+  call $~lib/string/String.__eq
+  i32.eqz
+  if
+   i32.const 0
+   i32.const 64
+   i32.const 44
+   i32.const 3
+   call $~lib/builtins/abort
+   unreachable
+  end
  )
  (func $start:typealias
   call $typealias/outer_function
