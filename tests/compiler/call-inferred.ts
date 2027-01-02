@@ -6,6 +6,13 @@ assert(foo(42) == 42);
 assert(foo(42.0) == 42);
 assert(foo(<f32>42.0) == 42);
 
+{
+  let first = foo(() => 42);
+  let second = foo(() => 1.5); // distinct signature
+  assert(first() == 42);
+  assert(second() == 1.5);
+}
+
 function bar<T>(a: T = <f32>42.0): T {
   return a;
 }

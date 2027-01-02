@@ -2758,14 +2758,14 @@ export class Resolver extends DiagnosticEmitter {
       }
       const type = this.resolveExpression(expr, tempFlow, ctxType, reportMode);
       if (type) {
-        functionType.signatureReference = Signature.create(
+        functionType = Signature.create(
           this.program,
           signatureReference.parameterTypes,
           type,
           signatureReference.thisType,
           signatureReference.requiredParameters,
           signatureReference.hasRest,
-        );
+        ).type;
       }
     }
     return functionType;
