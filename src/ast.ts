@@ -31,6 +31,7 @@ import {
 import {
   normalizePath,
   resolvePath,
+  stripJsExtension,
   CharCode
 } from "./util";
 
@@ -1982,8 +1983,9 @@ export class ExportStatement extends Statement {
   ) {
     super(NodeKind.Export, range);
     if (path) {
-      let normalizedPath = normalizePath(path.value);
-      if (path.value.startsWith(".")) { // relative
+      let pathValue = stripJsExtension(path.value);
+      let normalizedPath = normalizePath(pathValue);
+      if (pathValue.startsWith(".")) { // relative
         normalizedPath = resolvePath(normalizedPath, range.source.internalPath);
       } else { // absolute
         if (!normalizedPath.startsWith(LIBRARY_PREFIX)) normalizedPath = LIBRARY_PREFIX + normalizedPath;
@@ -2173,8 +2175,9 @@ export class ImportStatement extends Statement {
     range: Range
   ) {
     super(NodeKind.Import, range);
-    let normalizedPath = normalizePath(path.value);
-    if (path.value.startsWith(".")) { // relative in project
+    let pathValue = stripJsExtension(path.value);
+    let normalizedPath = normalizePath(pathValue);
+    if (pathValue.startsWith(".")) { // relative in project
       normalizedPath = resolvePath(normalizedPath, range.source.internalPath);
     } else { // absolute in library
       if (!normalizedPath.startsWith(LIBRARY_PREFIX)) normalizedPath = LIBRARY_PREFIX + normalizedPath;
