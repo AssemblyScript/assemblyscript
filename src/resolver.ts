@@ -1695,13 +1695,7 @@ export class Resolver extends DiagnosticEmitter {
     switch (node.assertionKind) {
       case AssertionKind.As:
       case AssertionKind.Prefix: {
-        let type = this.resolveType(
-          assert(node.toType), // must be set if not NONNULL
-          null,
-          ctxFlow.sourceFunction,
-          ctxFlow.contextualTypeArguments,
-          reportMode
-        );
+        let type = this.resolveAssertionExpression(node, ctxFlow, ctxType, reportMode);
         if (!type) return null;
         let element = this.getElementOfType(type);
         if (element) return element;
@@ -1753,8 +1747,8 @@ export class Resolver extends DiagnosticEmitter {
       case AssertionKind.As:
       case AssertionKind.Prefix: {
         return this.resolveType(
-          assert(node.toType),
-          null,
+          assert(node.toType), // must be set if not NONNULL
+          ctxFlow,
           ctxFlow.sourceFunction,
           ctxFlow.contextualTypeArguments,
           reportMode
